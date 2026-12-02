@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use crate::spec::{DashboardSpec, WidgetKind};
 
 use super::dates::{self, Period};
-use super::menu::Menu;
+use super::menu::{Group, Menu};
 
 pub const KINDS: [&str; 8] = ["bar", "hbar", "donut", "stacked_bar", "heatmap", "table", "line", "area"];
 pub const NONE: &str = "none";
@@ -86,20 +86,43 @@ fn enumeration(values: Vec<String>) -> Value {
     json!({ "type": "string", "enum": values })
 }
 
+/// Each table's measures, in sets that may use the same groupings (a rate
+/// made from a column can't be grouped by it), with those groupings.
+fn measure_sets(menu: &Menu) -> Vec<(usize, Vec<String>, Vec<&Group>)> {
+    let mut out: Vec<(usize, Vec<String>, Vec<&Group>)> = Vec::new();
+    for s in menu.measured() {
+        let first = out.len();
+        for (i, m) in menu.measures.iter().enumerate().filter(|(_, m)| m.source == s) {
+            let groups: Vec<&Group> = menu.groups[s].iter().filter(|g| menu.allowed(i, g)).collect();
+            let same = |o: &&mut (usize, Vec<String>, Vec<&Group>)| {
+                o.2.len() == groups.len() && o.2.iter().zip(&groups).all(|(a, b)| a.id == b.id)
+            };
+            match out[first..].iter_mut().find(same) {
+                Some(set) => set.1.push(m.id.clone()),
+                None => out.push((s, vec![m.id.clone()], groups)),
+            }
+        }
+    }
+    out
+}
+
 /// The schema of the plan, with the menu's names as enums: one alternative
-/// per table, so a measure only goes with that table's groupings.
+/// per table (and per set of its measures that share their groupings), so a
+/// measure only goes with groupings it can be broken down by.
 pub fn schema(menu: &Menu) -> Value {
     let all: Vec<String> = menu.measures.iter().map(|m| m.id.clone()).collect();
     let mut trends = Vec::new();
     let mut charts = Vec::new();
-    for s in menu.measured() {
-        let measures: Vec<String> = menu.measures.iter().filter(|m| m.source == s).map(|m| m.id.clone()).collect();
-        let groups = &menu.groups[s];
+    for (s, measures, groups) in measure_sets(menu) {
         let per: Vec<String> = groups.iter().map(|g| g.id.clone()).collect();
         let split: Vec<String> = std::iter::once(NONE.to_string()).chain(per.iter().cloned()).collect();
         // The time chart already shows months; other charts look elsewhere.
         let per: Vec<String> = per.into_iter().filter(|g| g != "month").collect();
-        let times: Vec<String> = groups.iter().filter(|g| g.grain.is_some()).map(|g| g.id.clone()).collect();
+        let times: Vec<String> = groups
+            .iter()
+            .filter(|g| g.grain.is_some_and(|grain| menu.trend_grain(s, grain)))
+            .map(|g| g.id.clone())
+            .collect();
         let categories: Vec<String> =
             std::iter::once(NONE.to_string()).chain(groups.iter().filter(|g| g.grain.is_none()).map(|g| g.id.clone())).collect();
         if !times.is_empty() {

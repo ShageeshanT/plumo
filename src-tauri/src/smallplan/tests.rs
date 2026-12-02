@@ -682,3 +682,110 @@ fn exhaustive_templates() {
     }
     println!("{n} widgets on the small shop and {m} on the sample folder ran and passed the checks");
 }
+
+#[test]
+fn a_rate_is_never_grouped_by_the_column_it_is_made_from() {
+    let folder = shop();
+    let (engine, _cache) = open(folder.path());
+    let menu = Menu::new(engine.tables());
+    let schema = plan::schema(&menu);
+    let enum_of = |v: &Value| -> Vec<String> { v["enum"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect() };
+    let branch_for = |list: &Value, measure: &str| -> Value {
+        list.as_array().unwrap().iter().find(|b| enum_of(&b["prefixItems"][0]).contains(&measure.to_string())).unwrap().clone()
+    };
+    let charts = &schema["properties"]["other_charts"]["items"]["anyOf"];
+    let trends = &schema["properties"]["main_trend"]["anyOf"];
+    for (measure, column_group) in [("return rate", "status"), ("returned order lines", "status"), ("open rate", "status"), ("newsletter rate", "newsletter"), ("below reorder rate", "below reorder")] {
+        let chart = branch_for(charts, measure);
+        assert!(!enum_of(&chart["prefixItems"][1]).contains(&column_group.to_string()), "{measure} per {column_group} is offered");
+        assert!(!enum_of(&chart["prefixItems"][3]).contains(&column_group.to_string()), "{measure} split by {column_group} is offered");
+        assert!(enum_of(&chart["prefixItems"][1]).len() > 2, "{measure} keeps its other groupings");
+        if let Some(trend) = trends.as_array().unwrap().iter().find(|b| enum_of(&b["prefixItems"][0]).contains(&measure.to_string())) {
+            assert!(!enum_of(&trend["prefixItems"][2]).contains(&column_group.to_string()));
+        }
+    }
+    // Every alternative holds only measures that may use every grouping it offers.
+    for branch in charts.as_array().unwrap() {
+        for m in enum_of(&branch["prefixItems"][0]) {
+            let mi = menu.measure(&m).unwrap();
+            for g in enum_of(&branch["prefixItems"][1]).iter().chain(&enum_of(&branch["prefixItems"][3])).filter(|g| *g != "none") {
+                assert!(menu.allowed(mi, menu.group(menu.measures[mi].source, g).unwrap()), "{m} by {g}");
+            }
+        }
+    }
+    // Revenue can still go by status, and return rate by the status of something else.
+    assert!(enum_of(&branch_for(charts, "revenue")["prefixItems"][1]).contains(&"status".to_string()));
+
+    // An answer that names the pair anyway (not through the schema) loses it.
+    let plan: Plan = serde_json::from_value(json!({
+        "for_period": "compare_years", "kpis": ["return rate", "revenue", "orders"],
+        "main_trend": ["return rate", "month", "status"],
+        "other_charts": [["return rate", "status", "bar", "none"], ["return rate", "category", "bar", "none"], ["revenue", "status", "bar", "none"]],
+        "title": "Returns", "what_to_ask_next": []
+    }))
+    .unwrap();
+    let mut notes = Vec::new();
+    let r = build::resolve(&menu, &plan, &mut notes);
+    assert!(r.trend.as_ref().unwrap().split.is_none());
+    let charts: Vec<(String, String)> = r.charts.iter().map(|c| (menu.measures[c.measure].id.clone(), c.per.id.clone())).collect();
+    assert_eq!(charts, [("return rate".to_string(), "category".to_string()), ("revenue".to_string(), "status".to_string())]);
+    assert!(notes[0].contains("return rate per status"), "{notes:?}");
+}
+
+/// A one-table catalog of monthly sales between two dates.
+fn sales_between(first: &str, last: &str) -> Vec<crate::engine::TableInfo> {
+    use crate::engine::{ColumnInfo, TableInfo};
+    let col = |name: &str, dtype: &str, min: Option<&str>, max: Option<&str>| ColumnInfo {
+        name: name.into(), dtype: dtype.into(), min: min.map(String::from), max: max.map(String::from),
+        approx_unique: Some(500), null_pct: Some(0.0), top_values: vec![], examples: vec![],
+    };
+    let mut region = col("region", "VARCHAR", None, None);
+    region.approx_unique = Some(3);
+    region.top_values = vec![("North".into(), 10), ("South".into(), 9), ("East".into(), 8)];
+    vec![TableInfo {
+        name: "sales".into(), source: "sales.csv".into(), sheet: None, rows: 5000,
+        columns: vec![col("order_date", "DATE", Some(first), Some(last)), region, col("revenue", "DOUBLE", Some("1"), Some("900"))],
+    }]
+}
+
+#[test]
+fn a_trend_by_year_or_quarter_needs_enough_of_them() {
+    let trend_grains = |menu: &Menu| -> Vec<String> {
+        let schema = plan::schema(menu);
+        schema["properties"]["main_trend"]["anyOf"][0]["prefixItems"][1]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect()
+    };
+    let two_years = Menu::new(&sales_between("2024-01-01", "2025-12-31"));
+    assert_eq!(trend_grains(&two_years), ["month", "quarter", "week", "weekday"]);
+    let one_year = Menu::new(&sales_between("2025-01-03", "2025-12-31"));
+    assert_eq!(trend_grains(&one_year), ["month", "week", "weekday"], "4 quarters is too few");
+    let four_years = Menu::new(&sales_between("2022-01-01", "2025-12-31"));
+    assert_eq!(trend_grains(&four_years), ["month", "quarter", "year", "week", "weekday"]);
+    // Other charts may still compare years.
+    let charts = &plan::schema(&two_years)["properties"]["other_charts"]["items"]["anyOf"][0]["prefixItems"][1]["enum"];
+    assert!(charts.as_array().unwrap().contains(&json!("year")));
+
+    // An answer asking for years anyway gets months; comparing years, both years show.
+    let folder = shop();
+    let (engine, _cache) = open(folder.path());
+    let menu = Menu::new(engine.tables());
+    let plan: Plan = serde_json::from_value(json!({
+        "for_period": "compare_years", "kpis": ["revenue", "orders", "gross margin"],
+        "main_trend": ["revenue", "year", "none"],
+        "other_charts": [["revenue", "region", "bar", "none"], ["orders", "channel", "bar", "none"], ["gross margin", "category", "bar", "none"]],
+        "title": "2025 against 2024", "what_to_ask_next": []
+    }))
+    .unwrap();
+    let r = build::resolve(&menu, &plan, &mut Vec::new());
+    assert_eq!(r.trend.as_ref().unwrap().per.id, "month");
+    assert_eq!(r.plan.main_trend.per, "month");
+    let spec = build::dashboard(&menu, &r);
+    let line = spec.widgets.iter().find(|w| w.kind == WidgetKind::Line).unwrap();
+    assert_eq!(line.y, ["2024", "2025"]);
+    assert_eq!(line.x.as_deref(), Some("month"));
+    let rows = engine.query(&line.sql, 100, Duration::from_secs(10)).unwrap();
+    assert_eq!(rows.rows.len(), 12);
+    assert_eq!(rows.rows[0][0], json!("Jan"));
+    for w in &spec.widgets {
+        run(&engine, w).unwrap_or_else(|e| panic!("{}: {e}", w.title));
+    }
+}

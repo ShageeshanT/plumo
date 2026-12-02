@@ -945,6 +945,30 @@ impl Menu {
         self.measures.iter().position(|m| m.id == id)
     }
 
+    /// Whether a measure may be broken down by a grouping. A measure computed
+    /// from a column (return rate from status, newsletter rate from
+    /// newsletter) can't be split by that same column: every group would
+    /// read 100% or 0%.
+    pub fn allowed(&self, measure: usize, g: &Group) -> bool {
+        let m = &self.measures[measure];
+        g.grain.is_some()
+            || g.join.is_some()
+            || !g.column.as_deref().is_some_and(|c| m.cols.iter().any(|mc| mc.eq_ignore_ascii_case(c)))
+    }
+
+    /// Whether a time grain makes a readable line for this table: years only
+    /// from 4 years of data, quarters from 6 quarters. Fewer points is a stub.
+    pub fn trend_grain(&self, source: usize, grain: Grain) -> bool {
+        let Some((first, last)) = self.range(source) else { return false };
+        let (y1, m1, _) = dates::ymd(first);
+        let (y2, m2, _) = dates::ymd(last);
+        match grain {
+            Grain::Year => y2 - y1 + 1 >= 4,
+            Grain::Quarter => (y2 * 4 + (m2 as i64 - 1) / 3) - (y1 * 4 + (m1 as i64 - 1) / 3) + 1 >= 6,
+            _ => true,
+        }
+    }
+
     pub fn group(&self, source: usize, id: &str) -> Option<&Group> {
         let id = id.trim().to_lowercase();
         self.groups[source].iter().find(|g| g.id == id)

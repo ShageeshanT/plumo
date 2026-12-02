@@ -226,11 +226,11 @@ pub fn resolve(menu: &Menu, plan: &Plan, notes: &mut Vec<String>) -> Resolved {
             return None;
         };
         let m = &menu.measures[mi];
-        let Some(per_group) = menu.group(m.source, per).cloned() else {
+        let Some(per_group) = menu.group(m.source, per).filter(|g| menu.allowed(mi, g)).cloned() else {
             unknown.push(format!("{measure} per {per}"));
             return None;
         };
-        let mut split_group = if split == NONE { None } else { menu.group(m.source, split).cloned() };
+        let mut split_group = if split == NONE { None } else { menu.group(m.source, split).filter(|g| menu.allowed(mi, g)).cloned() };
         if split != NONE && split_group.is_none() {
             unknown.push(format!("{measure} split by {split}"));
         }
@@ -248,6 +248,13 @@ pub fn resolve(menu: &Menu, plan: &Plan, notes: &mut Vec<String>) -> Resolved {
     let trend = {
         let t = &plan.main_trend;
         pick(&t.measure, &t.per, &t.split, Kind::Line).map(|mut s| {
+            // Two years by year is a two-point line: use months (or weeks) instead.
+            let source = menu.measures[s.measure].source;
+            if s.per.grain.is_some_and(|g| !menu.trend_grain(source, g)) {
+                if let Some(g) = menu.group(source, "month").or_else(|| menu.group(source, "week")) {
+                    s.per = g.clone();
+                }
+            }
             if s.per.grain.is_none() {
                 s.kind = Kind::Bar;
             } else if !matches!(s.kind, Kind::Line | Kind::Area | Kind::Bar) {

@@ -4,8 +4,8 @@
 
 Plumo is a free, open-source desktop app for Windows. Choose a folder of CSV, Excel,
 Parquet or JSON files, ask something like *"How are sales doing by region?"*, and it
-builds an interactive dashboard in seconds, using your own ChatGPT or Claude account.
-Your files never leave your computer.
+builds an interactive dashboard, using a **private AI that runs on your own computer**
+(or ChatGPT or Claude, if you choose). Your files never leave your computer.
 
 ![A Plumo dashboard: a written finding, key figures with trends, and charts](docs/screenshot.png)
 
@@ -18,13 +18,13 @@ irm https://raw.githubusercontent.com/ShageeshanT/plumo/main/install.ps1 | iex
 ```
 
 That downloads the latest release, installs it for your user (no admin rights
-needed), adds a **Plumo** shortcut to your desktop and opens the app. Run the same
-line again to update.
+needed), adds a **Plumo** shortcut to your desktop and opens the app. On first launch
+Plumo offers to set up its private AI and asks before downloading anything. Run the
+same line again to update.
 
-**Requirements:** 64-bit Windows 10 or 11, 8 GB of RAM, and either:
-- a ChatGPT plan, used through the free [OpenAI Codex CLI](https://developers.openai.com/codex/cli)
-  (the installer offers to install it), or
-- an [Anthropic API key](https://platform.claude.com/settings/keys) for Claude.
+**Requirements:** 64-bit Windows 10 or 11 and 8 GB of RAM. The private AI needs a
+one-time 2.8 GB download and about 3.5 GB of free memory while it works. No account
+or subscription is needed.
 
 ## What you get
 
@@ -44,14 +44,25 @@ line again to update.
 - **Export** to PDF or a standalone HTML file.
 - **Light and dark mode**, following Windows or set in Settings.
 
-## Connect an AI
+## Choose an AI
 
-Open **Settings** (the gear at the top of the sidebar). Plumo looks for what you already have:
+**Private AI (the default).** Plumo downloads [llama.cpp](https://github.com/ggml-org/llama.cpp)
+and the open-source [Qwen3.5-4B](https://huggingface.co/Qwen) model once (2.8 GB, checked
+against known checksums), and runs them on your computer. Nothing is sent anywhere, it is
+free, and a dashboard takes about 15 to 40 seconds on a typical laptop. The model never
+writes SQL: it picks what to show from a menu built from your data, and Plumo writes every
+query itself, so the numbers are always computed correctly.
+
+**Other AI on this computer.** In **Settings** (the gear at the top of the sidebar),
+**Detect** finds what else you have, and you choose which one to use:
 
 | | How it connects | What you do |
 |---|---|---|
-| **ChatGPT** | Runs your own OpenAI Codex CLI and uses its "Sign in with ChatGPT" login | Nothing if Codex is signed in. Otherwise click **Sign in with ChatGPT** |
+| **ChatGPT** | Runs your own OpenAI Codex CLI and uses its "Sign in with ChatGPT" login | Install the [Codex CLI](https://developers.openai.com/codex/cli), then click **Sign in with ChatGPT** |
 | **Claude** | Calls the Anthropic API with your key, stored in Windows Credential Manager | Paste an API key once. `ANTHROPIC_API_KEY` is picked up automatically |
+| **Ollama, LM Studio** | Uses models you already run in them, on this computer | Start Ollama or LM Studio, then click **Detect** |
+
+Plumo only uses the AI you choose. It never switches to another one on its own.
 
 **Why not the Claude Code login?** Anthropic's terms don't allow other apps to use a
 Claude Pro or Max subscription login, and it blocks apps that try. So Plumo never
@@ -82,9 +93,10 @@ program, which handles its own sign-in.
 
 ## Privacy and safety
 
-- **Your files stay local.** Rows are never sent to the AI. It sees table and column names,
-  types and counts, plus (unless you turn it off in Connections) value ranges and a few
-  example values per column.
+- **Your files stay local.** With the private AI nothing leaves your computer at all. With
+  ChatGPT or Claude, rows are never sent: the AI sees table and column names, types and
+  counts, plus (unless you turn it off in Settings) value ranges and a few example values
+  per column.
 - **The AI's SQL is sandboxed.** Queries run on a read-only DuckDB connection with file
   and network access disabled and settings locked. It can read the loaded tables and
   nothing else, and only single `SELECT` statements are accepted.
@@ -138,12 +150,15 @@ src-tauri/src/
   excel.rs           workbook sheets to CSV (header detection)
   providers/codex.rs ChatGPT via the Codex CLI
   providers/claude.rs Claude via the Anthropic Messages API
+  local.rs           the private AI: download, verify, run llama.cpp
+  smallplan/         dashboards from a small model: it picks from a menu, Plumo writes the SQL
   prompt.rs          what the model is told
   spec.rs            the dashboard JSON format and its checks
   generate.rs        ask, run, repair loop
   commands.rs        commands the UI calls
 docs/ui-contract.md  the command and type contract between UI and backend
 docs/redesign.md     the design rules the interface follows
+docs/local-ai.md     how the private AI is downloaded, run and asked
 design/              the reference screen, and preview pages for each part of the UI
 install.ps1          the one-line installer
 ```
