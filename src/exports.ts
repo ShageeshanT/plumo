@@ -93,7 +93,7 @@ export async function saveHtml(view: DashboardView) {
       ),
     )
     .join('');
-  const meta = [basename(folder), plural(spec.widgets.length, 'chart')].filter(Boolean).join(' · ');
+  const meta = [basename(folder), plural(spec.widgets.filter((w) => w.type !== 'hero' && w.type !== 'kpi').length, 'chart')].filter(Boolean).join(' · ');
   const contents =
     `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(spec.title)}</title>` +

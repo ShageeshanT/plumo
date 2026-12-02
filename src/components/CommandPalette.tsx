@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { IconSearch } from '@tabler/icons-react';
 import { Dialog, Kbd, TextField } from '../ui';
 import { cx } from '../ui/util';
-import { plural } from '../format';
+import { plural, timeAgo } from '../format';
 import type { DashboardMeta, TableInfo } from '../types';
 import styles from './CommandPalette.module.css';
 
@@ -15,7 +15,7 @@ export interface PaletteAction {
 interface Item {
   id: string;
   label: string;
-  /** Quiet text at the right: a row count, a chart count. */
+  /** Quiet text at the right: a row count, when a dashboard was last updated. */
   detail?: string;
   disabled?: boolean;
   run: () => void;
@@ -108,7 +108,7 @@ function Palette({
           dashboards.map((d) => ({
             id: `dashboard-${d.id}`,
             label: d.title,
-            detail: plural(d.widgets, 'chart'),
+            detail: timeAgo(d.updated_ms),
             run: () => onDashboard(d.id),
           })),
         ),

@@ -158,9 +158,9 @@ function builtFrom(view: DashboardView, tables: TableInfo[]): string {
   return used > 0 ? `Built from ${plural(used, 'table')}.` : 'Built the dashboard.';
 }
 
-/** "6 charts · 3.2 s · ChatGPT". The finding is text, so it is not counted as a chart. */
+/** "4 charts · 3.2 s · ChatGPT". Counts panels, as the page header does: the finding and key figures are not charts. */
 function meta(view: DashboardView): string {
-  const charts = view.doc.spec.widgets.filter((widget) => widget.type !== 'hero').length;
+  const charts = view.doc.spec.widgets.filter((widget) => widget.type !== 'hero' && widget.type !== 'kpi').length;
   const parts = [plural(charts, 'chart')];
   if (view.elapsed_ms > 0) parts.push(`${(view.elapsed_ms / 1000).toFixed(1)} s`);
   parts.push(view.provider_label);

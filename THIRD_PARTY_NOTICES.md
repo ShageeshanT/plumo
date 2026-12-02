@@ -1,29 +1,18 @@
 # Third-party notices
 
-## Berry Free React Admin Template
+Plumo's installer bundles these open-source libraries. Each remains under its own licence;
+the full licence texts ship inside the packages listed in `package.json` and `src-tauri/Cargo.toml`.
 
-Source: https://github.com/codedthemes/berry-free-react-admin-template
+| Library | Used for | Licence |
+|---|---|---|
+| [Tauri](https://tauri.app) | the desktop window and the bridge to Rust | MIT or Apache-2.0 |
+| [DuckDB](https://duckdb.org) | the local database that runs every query | MIT |
+| [React](https://react.dev) | the interface | MIT |
+| [Radix UI](https://www.radix-ui.com) | menus, dialogs and other accessible controls | MIT |
+| [Apache ECharts](https://echarts.apache.org) | charts | Apache-2.0 |
+| [Tabler Icons](https://tabler.io/icons) | icons | MIT |
+| [Inter](https://rsms.me/inter/) | the typeface | SIL Open Font License 1.1 |
+| [calamine](https://github.com/tafia/calamine) | reading Excel and OpenDocument files | MIT |
 
-Theme, layout and dashboard card components adapted from Berry's Vite source.
-
-MIT License
-
-Copyright (c) 2026 CodedThemes
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Apache ECharts: Copyright 2017-2026 The Apache Software Foundation. This product includes
+software developed at The Apache Software Foundation (https://www.apache.org/).

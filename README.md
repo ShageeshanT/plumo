@@ -7,6 +7,8 @@ Parquet or JSON files, ask something like *"How are sales doing by region?"*, an
 builds an interactive dashboard in seconds, using your own ChatGPT or Claude account.
 Your files never leave your computer.
 
+![A Plumo dashboard: a written finding, key figures with trends, and charts](docs/screenshot.png)
+
 ## Install
 
 Open **PowerShell** and run:
@@ -26,9 +28,11 @@ line again to update.
 
 ## What you get
 
-- **Chat on the left, dashboard on the right.** Ask a question to build a dashboard,
-  then keep chatting to change it ("show it weekly", "add a breakdown by channel").
-  Each dashboard keeps its own chat, with suggested follow-up questions.
+- **Ask in the sidebar, read the dashboard beside it.** Each dashboard opens with a
+  finding in plain words, then the key figures with their change and trend, then the
+  charts. Keep asking to change it ("show it weekly", "add a breakdown by channel").
+- **Charts that suit the question:** lines against a plan, columns, stacked columns,
+  ranked bars, heatmaps, distributions, scatter plots, donuts and tables.
 - **History.** Saved dashboards reopen with fresh numbers and no AI call. Rename,
   duplicate, pin or delete them, and undo the last change.
 - **Every widget is yours to inspect.** View its data, copy or edit its SQL, download
@@ -38,11 +42,11 @@ line again to update.
 - **Table preview** of every loaded table: columns, types, ranges and the first rows.
 - **Watch folder.** Plumo notices when files change and offers to refresh.
 - **Export** to PDF or a standalone HTML file.
-- **Light and dark mode**, fonts, corner radius and color presets from the gear button.
+- **Light and dark mode**, following Windows or set in Settings.
 
 ## Connect an AI
 
-Open **Connections** (top right). Plumo looks for what you already have:
+Open **Settings** (the gear at the top of the sidebar). Plumo looks for what you already have:
 
 | | How it connects | What you do |
 |---|---|---|
@@ -68,7 +72,7 @@ program, which handles its own sign-in.
 3. **Design.** That description and your question go to ChatGPT or Claude. The model
    reads it like an analyst: what the data is about, which numbers matter, how they're
    moving against the previous period or a target, what drives them, and what needs
-   attention. It answers with a small JSON dashboard ([format](docs/dashboard-spec-v2.md)):
+   attention. It answers with a small JSON dashboard ([format](docs/dashboard-spec-v3.md)):
    KPIs, an insight card, charts, breakdowns and lists, each with one SQL query, plus
    three follow-up questions worth asking next.
 4. **Run.** DuckDB runs every query on your computer. If a widget's query fails, the error goes
@@ -125,8 +129,10 @@ Run `scripts\make-logo.ps1` to regenerate Tauri icons from the round plum, or pa
 **Layout**
 
 ```
-src/                 React UI (MUI and ApexCharts, based on the Berry template)
-src/berry/           adapted Berry theme, layout and cards
+src/ui/              buttons, menus, dialogs and the other building blocks
+src/viz/             charts (ECharts), bar lists, sparklines
+src/components/      the sidebar, the dashboard page, settings, search, table preview
+src/styles/          design tokens (colours, type sizes) and the global layer
 src-tauri/src/
   engine.rs          folder scan, DuckDB loading, column profiles, locked-down queries
   excel.rs           workbook sheets to CSV (header detection)
@@ -137,6 +143,8 @@ src-tauri/src/
   generate.rs        ask, run, repair loop
   commands.rs        commands the UI calls
 docs/ui-contract.md  the command and type contract between UI and backend
+docs/redesign.md     the design rules the interface follows
+design/              the reference screen, and preview pages for each part of the UI
 install.ps1          the one-line installer
 ```
 
@@ -159,6 +167,4 @@ GitHub Actions builds the installer and publishes the release that `install.ps1`
 
 ## License
 
-MIT. The interface is adapted from the
-[Berry free React admin template](https://github.com/codedthemes/berry-free-react-admin-template)
-by CodedThemes, also MIT; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. Bundled libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
