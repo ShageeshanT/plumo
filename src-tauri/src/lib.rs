@@ -6,6 +6,7 @@ mod excel;
 mod generate;
 mod prompt;
 mod providers;
+mod smallplan;
 mod spec;
 mod store;
 mod util;

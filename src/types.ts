@@ -1,6 +1,51 @@
 // JSON shapes from the Rust backend. See docs/ui-contract.md and docs/dashboard-spec-v3.md.
 
-export type ProviderKind = 'codex' | 'claude';
+/**
+ * Which AI designs dashboards.
+ * - local: Plumo's own private AI (llama.cpp + Qwen3.5-4B), downloaded once, runs on this computer.
+ * - external: a model served by Ollama or LM Studio on this computer (Settings.external says which).
+ * - codex: ChatGPT through the user's Codex CLI.  - claude: Claude through an API key.
+ */
+export type ProviderKind = 'local' | 'external' | 'codex' | 'claude';
+
+/** A model found in Ollama or LM Studio running on this computer. */
+export interface ExternalModel {
+  kind: 'ollama' | 'lmstudio';
+  /** OpenAI-compatible base URL, e.g. "http://127.0.0.1:11434/v1". */
+  base_url: string;
+  /** The model id to request, e.g. "llama3.2:3b". */
+  model: string;
+  /** For display: "Ollama · llama3.2:3b". */
+  label: string;
+}
+
+/** Progress of downloading the private AI (engine, then model). Sent as the `local-install` event. */
+export interface LocalInstall {
+  stage: 'engine' | 'model' | 'verifying' | 'extracting' | 'done' | 'error' | 'cancelled';
+  /** Bytes downloaded so far in this stage, and its total. */
+  received: number;
+  total: number;
+  /** An error or cancellation message, in plain words. */
+  message: string | null;
+}
+
+/** Plumo's private AI on this computer. */
+export interface LocalStatus {
+  engine_installed: boolean;
+  model_installed: boolean;
+  /** Both are installed and verified. */
+  ready: boolean;
+  /** The engine is running now (it starts on the first question and stops when Plumo closes). */
+  running: boolean;
+  /** "Qwen3.5-4B". */
+  model_name: string;
+  /** Total download size of whatever is not installed yet, in bytes (0 when ready). */
+  download_bytes: number;
+  ram_total_gb: number;
+  ram_available_gb: number;
+  /** Set while an install is in progress or just ended. */
+  install: LocalInstall | null;
+}
 
 export interface Settings {
   provider: ProviderKind | null;
@@ -11,6 +56,10 @@ export interface Settings {
   /** Most recent first, at most 8. Maintained by open_folder. */
   recent_folders: string[];
   pinned_dashboards: string[];
+  /** The Ollama or LM Studio model used when provider is 'external'. */
+  external: ExternalModel | null;
+  /** The user answered the first-run "set up private AI" prompt (installed it or chose another AI). */
+  local_prompt_dismissed: boolean;
 }
 
 export interface CodexStatus {
@@ -25,8 +74,11 @@ export interface ClaudeStatus {
   claude_code_installed: boolean;
 }
 export interface ConnectionStatus {
+  local: LocalStatus;
   codex: CodexStatus;
   claude: ClaudeStatus;
+  /** Models found in Ollama or LM Studio on this computer (empty when neither is running). */
+  external: ExternalModel[];
 }
 
 export interface ColumnInfo {
@@ -140,7 +192,8 @@ export interface WidgetData {
 export interface DashboardView {
   doc: DashboardDoc;
   data: WidgetData[];
-  provider_label: 'ChatGPT' | 'Claude';
+  /** "Private AI", "ChatGPT", "Claude", or the external model's label. */
+  provider_label: string;
   elapsed_ms: number;
   notes: string[];
 }

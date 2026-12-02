@@ -10,6 +10,7 @@ import type {
   DashboardMeta,
   DashboardView,
   FolderInfo,
+  LocalStatus,
   Settings,
   TablePreview,
 } from './types';
@@ -47,6 +48,17 @@ interface Commands {
   save_text_file: [{ path: string; contents: string }, null];
   /** Starts or stops watching the open folder; changes emit `folder-changed`. */
   watch_folder: [{ enabled: boolean }, null];
+  // Private AI (local model). See docs/local-ai.md.
+  local_status: [undefined, LocalStatus];
+  /**
+   * Starts downloading and verifying the engine and model in the background and returns at once.
+   * Progress arrives as `local-install` events whose payload is a LocalInstall as JSON text.
+   * Ends with stage 'done', 'error' or 'cancelled'. Resumes a partial download.
+   */
+  install_local: [undefined, null];
+  cancel_local_install: [undefined, null];
+  /** Deletes the downloaded engine and model (stops the engine first). */
+  remove_local: [undefined, LocalStatus];
 }
 export function command<K extends keyof Commands>(
   name: K,
