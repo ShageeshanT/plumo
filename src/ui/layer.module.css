@@ -1,0 +1,57 @@
+/*
+ * Shared by every small floating layer (menus, selects): the raised surface and
+ * the open/close motion. Composed from the component modules.
+ */
+.surface {
+  z-index: 60;
+  padding: 4px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  outline: none;
+}
+
+/* Fade in with a 4px slide away from the trigger; fade out. Radix sets data-side and data-state. */
+.pop {
+  --pop-x: 0px;
+  --pop-y: -4px;
+}
+
+.pop[data-side='top'] {
+  --pop-y: 4px;
+}
+
+.pop[data-side='left'] {
+  --pop-x: 4px;
+  --pop-y: 0px;
+}
+
+.pop[data-side='right'] {
+  --pop-x: -4px;
+  --pop-y: 0px;
+}
+
+.pop[data-state='open'],
+.pop[data-state='delayed-open'],
+.pop[data-state='instant-open'] {
+  animation: popIn var(--slow) var(--ease);
+}
+
+.pop[data-state='closed'] {
+  animation: popOut var(--fast) var(--ease) forwards;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translate(var(--pop-x), var(--pop-y));
+  }
+}
+
+@keyframes popOut {
+  to {
+    opacity: 0;
+  }
+}

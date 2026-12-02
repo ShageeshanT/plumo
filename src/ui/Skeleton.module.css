@@ -1,0 +1,24 @@
+.skeleton {
+  display: block;
+  min-height: 12px;
+  background: var(--fill);
+  animation: pulse 1.6s ease-in-out infinite alternate;
+}
+
+.sm {
+  border-radius: var(--r-sm);
+}
+
+.md {
+  border-radius: var(--r);
+}
+
+.lg {
+  border-radius: var(--r-lg);
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.5;
+  }
+}

@@ -15,12 +15,16 @@ use crate::store::{DashboardDoc, Settings};
 use crate::util;
 
 const QUERY_TIMEOUT: Duration = Duration::from_secs(30);
+/// A trend is a bonus, so it gets less time than the figure itself.
+const TREND_TIMEOUT: Duration = Duration::from_secs(10);
 const REPAIR_ROUNDS: usize = 2;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WidgetData {
     pub id: String,
     pub result: Option<QueryResult>,
+    /// A kpi's trend query result; null when it has none or it failed.
+    pub trend: Option<QueryResult>,
     pub error: Option<String>,
 }
 
@@ -37,8 +41,21 @@ pub struct DashboardView {
 
 pub type SharedEngine = Arc<Mutex<Option<Engine>>>;
 
-/// Runs every widget's query and checks it can be drawn.
-pub async fn run_widgets(engine: &SharedEngine, spec: &mut DashboardSpec) -> Result<Vec<WidgetData>> {
+/// Runs a kpi's trend query on the same locked-down connection. Any failure,
+/// or a result that can't draw a line, gives None: it never fails the widget.
+fn run_trend(engine: &Engine, widget: &spec::Widget) -> Option<QueryResult> {
+    let sql = widget.trend_sql.as_deref().filter(|_| widget.kind == spec::WidgetKind::Kpi)?;
+    engine.query(sql, spec::MAX_TREND_ROWS, TREND_TIMEOUT).ok().and_then(spec::usable_trend)
+}
+
+/// Runs every widget's query and checks it can be drawn. With `prune_trends`,
+/// a kpi whose trend query failed loses its `trend_sql`, so it isn't retried on
+/// every open; this is for a dashboard that is about to be saved.
+pub async fn run_widgets(
+    engine: &SharedEngine,
+    spec: &mut DashboardSpec,
+    prune_trends: bool,
+) -> Result<Vec<WidgetData>> {
     let engine = engine.clone();
     let mut working = spec.clone();
     let (data, checked) = tokio::task::spawn_blocking(move || -> Result<(Vec<WidgetData>, DashboardSpec)> {
@@ -47,17 +64,21 @@ pub async fn run_widgets(engine: &SharedEngine, spec: &mut DashboardSpec) -> Res
         let mut data = Vec::new();
         for widget in working.widgets.iter_mut() {
             let max_rows = if widget.kind == spec::WidgetKind::Table { 500 } else { MAX_RESULT_ROWS };
-            match engine.query(&widget.sql, max_rows, QUERY_TIMEOUT) {
-                Ok(result) => match spec::check_result(widget, &result) {
-                    Ok(()) => data.push(WidgetData { id: widget.id.clone(), result: Some(result), error: None }),
-                    Err(problem) => data.push(WidgetData { id: widget.id.clone(), result: None, error: Some(problem) }),
-                },
-                Err(e) => data.push(WidgetData {
-                    id: widget.id.clone(),
-                    result: None,
-                    error: Some(util::clip(&format!("{e:#}"), 500)),
-                }),
-            }
+            let id = widget.id.clone();
+            let outcome = match engine.query(&widget.sql, max_rows, QUERY_TIMEOUT) {
+                Ok(result) => spec::check_result(widget, &result).map(|()| result),
+                Err(e) => Err(util::clip(&format!("{e:#}"), 500)),
+            };
+            data.push(match outcome {
+                Ok(result) => {
+                    let trend = run_trend(engine, widget);
+                    if prune_trends && trend.is_none() {
+                        widget.trend_sql = None;
+                    }
+                    WidgetData { id, result: Some(result), trend, error: None }
+                }
+                Err(problem) => WidgetData { id, result: None, trend: None, error: Some(problem) },
+            });
         }
         Ok((data, working))
     })
@@ -147,7 +168,7 @@ pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardV
     }
 
     progress(format!("Running {} queries…", spec.widgets.len()));
-    let mut data = run_widgets(job.engine, &mut spec).await?;
+    let mut data = run_widgets(job.engine, &mut spec, true).await?;
 
     for round in 0..REPAIR_ROUNDS {
         let failures: Vec<(String, String, String)> = spec
@@ -173,7 +194,7 @@ pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardV
         if fixed.widgets.is_empty() {
             break;
         }
-        let fixed_data = run_widgets(job.engine, &mut fixed).await?;
+        let fixed_data = run_widgets(job.engine, &mut fixed, true).await?;
         let ok_before = data.iter().filter(|d| d.error.is_none()).count();
         let ok_after = fixed_data.iter().filter(|d| d.error.is_none()).count();
         if ok_after >= ok_before {
@@ -275,12 +296,80 @@ mod tests {
         assert!(view.doc.spec.widgets.len() >= 3);
         assert!(view.data.iter().all(|d| d.error.is_none()));
     }
+
+    fn kpi(id: &str, trend_sql: Option<&str>) -> spec::Widget {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "type": "kpi", "title": id, "sql": "SELECT sum(amount) AS total FROM sales",
+            "trend_sql": trend_sql, "y": ["total"], "format": "integer", "size": "sm"
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_bad_trend_is_null_and_never_fails_the_widget() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("data");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(
+            folder.join("sales.csv"),
+            "day,amount
+2024-01-05,10
+2024-02-05,20
+2024-03-05,35
+",
+        )
+        .unwrap();
+        let engine = Engine::open(&folder, &root.path().join("cache"), &|_| {}).unwrap();
+        let shared: SharedEngine = Arc::new(Mutex::new(Some(engine)));
+
+        let good = "SELECT date_trunc('month', CAST(day AS DATE)) AS period, sum(amount) AS value                     FROM sales GROUP BY 1 ORDER BY 1";
+        let cases = [
+            ("good", Some(good), true),
+            ("none", None, false),
+            ("missing column", Some("SELECT nope AS period, sum(amount) AS v FROM sales GROUP BY 1"), false),
+            ("one row", Some("SELECT 'all' AS period, sum(amount) AS v FROM sales"), false),
+            ("text values", Some("SELECT day AS period, CAST(amount AS VARCHAR) AS v FROM sales"), false),
+            ("not a select", Some("DELETE FROM sales"), false),
+            ("two statements", Some("SELECT 1; SELECT 2"), false),
+        ];
+        let make = || DashboardSpec {
+            title: "T".into(),
+            summary: "S".into(),
+            followups: vec![],
+            widgets: cases.iter().map(|(id, sql, _)| kpi(id, *sql)).collect(),
+        };
+
+        // Reopening keeps trend_sql as saved.
+        let mut reopened = make();
+        let data = run_widgets(&shared, &mut reopened, false).await.unwrap();
+        assert_eq!(reopened, make());
+        // Generating drops the ones that failed.
+        let mut generated = make();
+        let built = run_widgets(&shared, &mut generated, true).await.unwrap();
+        for (((id, sql, works), data), (built, widget)) in
+            cases.iter().zip(&data).zip(built.iter().zip(&generated.widgets))
+        {
+            for d in [data, built] {
+                assert!(d.error.is_none() && d.result.is_some(), "{id}: the widget itself must survive");
+                assert_eq!(d.trend.is_some(), *works, "{id}");
+            }
+            assert_eq!(widget.trend_sql.is_some(), *works && sql.is_some(), "{id}");
+        }
+        let trend = data[0].trend.as_ref().unwrap();
+        assert_eq!(trend.columns, ["period", "value"]);
+        assert_eq!(trend.rows.len(), 3);
+        assert_eq!(trend.rows[2][1], serde_json::json!(35));
+
+        let json = serde_json::to_value(&data[0]).unwrap();
+        assert!(json["trend"]["rows"].is_array() && json["error"].is_null());
+        assert!(serde_json::to_value(&data[1]).unwrap()["trend"].is_null());
+    }
 }
 
 /// Reopens a saved dashboard with fresh numbers. No AI call.
 pub async fn reopen(engine: &SharedEngine, mut doc: DashboardDoc) -> Result<DashboardView> {
     let started = Instant::now();
-    let data = run_widgets(engine, &mut doc.spec).await?;
+    let data = run_widgets(engine, &mut doc.spec, false).await?;
     let notes = data
         .iter()
         .filter_map(|d| d.error.as_ref().map(|e| format!("A widget couldn't be drawn: {}", util::clip(e, 160))))

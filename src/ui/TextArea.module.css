@@ -1,0 +1,44 @@
+.area {
+  composes: box from './TextField.module.css';
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 10px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.bare {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  line-height: 1.45;
+  resize: none;
+}
+
+.bare:focus-visible {
+  outline: none;
+}
+
+.bare::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+.grow {
+  resize: none;
+  overflow-y: hidden;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.invalid {
+  composes: invalid from './TextField.module.css';
+}

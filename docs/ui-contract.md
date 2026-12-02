@@ -46,6 +46,13 @@ JS argument names are camelCase; Tauri maps them to the Rust snake_case names.
 | `list_dashboards` | none | `DashboardMeta[]` | Saved dashboards of the open folder, newest first |
 | `open_dashboard` | `{ id: string }` | `DashboardView` | Re-runs the queries (no AI call), fast |
 | `delete_dashboard` | `{ id: string }` | `null` | |
+| `preview_table` | `{ table: string, limit: number }` | `TablePreview` | The first rows of a table, in file order |
+| `run_widget` | `{ dashboardId, widgetId, sql }` | `DashboardView` | Replaces one widget's `sql` after running and checking it; saves the old spec for undo. The widget's `trend_sql` is kept |
+| `remove_widget` | `{ dashboardId, widgetId }` | `DashboardView` | Saves the old spec for undo |
+| `undo_dashboard` | `{ id: string }` | `DashboardView` | Restores the newest earlier spec; errors when there is none |
+| `rename_dashboard`, `duplicate_dashboard`, `pin_dashboard` | `{ id, title }`, `{ id }`, `{ id, pinned }` | `DashboardMeta[]` | |
+| `save_text_file` | `{ path: string, contents: string }` | `null` | Absolute `.csv`, `.html` or `.json` paths outside system folders |
+| `watch_folder` | `{ enabled: boolean }` | `null` | Emits `folder-changed` when files change |
 | `data_location` | none | `string` | Folder where settings and dashboards are stored |
 
 Events (from `listen(name, e => e.payload)` in `@tauri-apps/api/event`; the payload is a string):
@@ -62,11 +69,11 @@ Other Tauri APIs:
 
 ## Types (JSON from the backend, field names exactly as shown)
 
-> The dashboard format is now **v2**: themes, hero, breakdown, donut and list widgets, and the
-> `detail`, `compare`, `target`, `highlight`, `headline` and `body` fields. See
-> [dashboard-spec-v2.md](dashboard-spec-v2.md). `src/types.ts` is the current TypeScript
-> version of every type below. The UI described further down was the first design. It has since
-> been replaced by the themed design in `src/screens.tsx`, `src/widgets.tsx` and `src/styles.css`.
+> The dashboard format is now **v3**: no theme, `heatmap` and `histogram` widgets, a kpi
+> `trend_sql` whose result arrives as `WidgetData.trend`, and the hero as the finding. See
+> [dashboard-spec-v3.md](dashboard-spec-v3.md). `src/types.ts` is the current TypeScript
+> version of every type below and wins over this block. The screens described further down
+> are the first design; the current interface is specified in [redesign.md](redesign.md).
 
 ```ts
 type ProviderKind = "codex" | "claude";
@@ -77,6 +84,8 @@ interface Settings {
   codex_model: string | null;      // null = Codex's default
   share_samples: boolean;          // send example values and ranges with column names
   last_folder: string | null;
+  recent_folders: string[];        // most recent first, at most 8; kept by open_folder
+  pinned_dashboards: string[];
 }
 
 interface CodexStatus { installed: boolean; signed_in: boolean; version: string | null; detail: string }
@@ -105,31 +114,56 @@ interface QueryResult {
   truncated: boolean;
 }
 
-type WidgetKind = "kpi" | "line" | "area" | "bar" | "hbar" | "stacked_bar" | "pie" | "scatter" | "table";
+type WidgetKind =
+  | "kpi" | "hero" | "line" | "area" | "bar" | "stacked_bar" | "hbar" | "breakdown"
+  | "donut" | "list" | "scatter" | "heatmap" | "histogram" | "table";
 type ValueFormat = "auto" | "integer" | "decimal" | "percent" | "currency";
 type WidgetSize = "sm" | "md" | "lg" | "full";
+type Highlight = "none" | "last" | "max" | "min";
 interface Widget {
   id: string; type: WidgetKind; title: string; subtitle: string | null; sql: string;
-  x: string | null;           // category/time column (null for kpi, table)
-  y: string[];                // numeric columns to plot; kpi: y[0] is the value
-  series: string | null;      // long-format column whose values become separate series
+  trend_sql: string | null;   // kpi only: SELECT returning (period, number) oldest first
+  x: string | null;           // category/time column (null for kpi, hero, table); numeric for scatter, histogram
+  y: string[];                // numeric columns to plot; kpi: y[0] is the value; heatmap, histogram: y[0]
+  series: string | null;      // long-format column whose values become separate series; heatmap rows
+  detail: string | null;      // list: text under each label
+  compare: string | null;     // kpi: previous-period value column
+  target: string | null;      // kpi, breakdown, bar, line: goal value column
+  highlight: Highlight;
+  headline: string | null;    // hero: the finding, with {column} placeholders
+  body: string | null;        // hero: supporting sentences, with {column} placeholders
   format: ValueFormat;        // applies to y values; percent = fraction 0..1
   currency: string | null;    // ISO code when format is currency
   size: WidgetSize;
 }
-interface DashboardSpec { title: string; summary: string; widgets: Widget[] }
+interface DashboardSpec {
+  title: string; summary: string; widgets: Widget[];
+  followups: string[];        // exactly three follow-up questions (no theme: removed in v3)
+}
 interface DashboardDoc {
   id: string; folder: string; question: string; history: string[];
   provider: ProviderKind; created_ms: number; updated_ms: number; spec: DashboardSpec;
+  versions: DashboardSpec[];  // earlier specs, oldest first, at most 10
 }
-interface WidgetData { id: string; result: QueryResult | null; error: string | null }
+interface WidgetData {
+  id: string; result: QueryResult | null;
+  trend: QueryResult | null;  // the kpi's trend_sql result; null when absent, failed, <2 rows or non-numeric
+  error: string | null;
+}
 interface DashboardView {
   doc: DashboardDoc; data: WidgetData[];      // data[i].id matches doc.spec.widgets[j].id
   provider_label: "ChatGPT" | "Claude"; elapsed_ms: number;
   notes: string[];                            // for example widgets that were left out
 }
-interface DashboardMeta { id: string; title: string; question: string; updated_ms: number; widgets: number }
+interface DashboardMeta {
+  id: string; title: string; question: string; updated_ms: number; widgets: number;
+  pinned: boolean; can_undo: boolean;
+}
 ```
+
+Trend results: `columns` is `[period, value]`, `types[1]` is `"number"`, `rows` has 2 to 120 entries,
+oldest first, the first column usually a date (`"2024-03-01"`). A trend never sets `error`.
+Dashboards saved before v3 still carry `"theme"`; the backend ignores it and no longer writes it.
 
 The backend has already checked that `x`, `y` and `series` exist in the widget's result,
 using the result's exact spelling, and that `y` columns are numeric (a KPI may also
@@ -167,6 +201,9 @@ bottom request bar when a dashboard is open).
    - `notes` appear as a quiet yellow callout ("2 widgets were left out", with details expandable).
    - A 12-column CSS grid with `grid-auto-flow: row dense`: sm spans 3, md 6,
      lg 8, full 12. Under 1100 px wide, sm spans 6 and md and lg span 12. Under 720 px everything spans 12.
+   - **v3 note:** a `hero` is the finding, drawn as a paragraph of text (not a card); `kpi`
+     widgets go in one strip and show a sparkline from `WidgetData.trend` when it is not null;
+     `heatmap` and `histogram` are drawn as described in redesign.md.
    - **KPI card** (about 120 px tall): title, big value (format with compact
      notation such as "$1.2M"), optional subtitle. If `y.length > 1`, the second
      column is a comparison: show "▲ 12.3% vs <label>" or "▼ …" in secondary ink.
@@ -283,9 +320,10 @@ and mock events for progress:
 - A folder `C:\Users\demo\Documents\Sales data` with tables `orders` (orders.csv, 12,480 rows,
   columns order_date DATE, region VARCHAR, category VARCHAR, channel VARCHAR, revenue DOUBLE, units BIGINT),
   `customers` (customers.xlsx, sheet "Customers", 1,920 rows) and `targets` (targets.xlsx, sheet "2024", 48 rows).
-- One saved dashboard, "Sales overview 2024": KPIs (revenue as currency USD, orders as integer, average order value,
-  units), a monthly revenue line (12 months), revenue by region (bar), revenue by category and channel
-  (stacked_bar, long format with a series column), channel share (pie), top products (hbar) and top customers (table).
+- Three saved dashboards. "Revenue and growth" reproduces `design/sample-dashboard.html` (a hero finding, four kpis
+  with trends, revenue against plan, revenue by region as hbar, revenue by channel as stacked_bar, best-selling products as
+  a table). "Operations" and "Store performance" together cover the other kinds: area, heatmap, histogram, scatter, list,
+  line with series, donut, bar with `highlight` and breakdown with targets. Kpis carry `trend_sql` and the data carries `trend`.
 - Codex connected in the mock, and Claude without a key.
 - `generate_dashboard` emits 3 or 4 progress messages over about 3 seconds and returns the demo dashboard.
 

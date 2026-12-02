@@ -1,0 +1,131 @@
+/* Shared by Dialog, ConfirmDialog and Drawer. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--overlay);
+}
+
+.top {
+  align-items: start;
+  padding-top: 12vh;
+}
+
+.overlay[data-state='open'] {
+  animation: fadeIn var(--slow) var(--ease);
+}
+
+.overlay[data-state='closed'] {
+  animation: fadeOut var(--fast) var(--ease) forwards;
+}
+
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+}
+
+.top .content {
+  max-height: calc(88dvh - 24px);
+}
+
+.content[data-state='open'] {
+  animation: rise var(--slow) var(--ease);
+}
+
+.sm {
+  max-width: 400px;
+}
+
+.md {
+  max-width: 560px;
+}
+
+.lg {
+  max-width: 840px;
+}
+
+.full {
+  max-width: none;
+  height: calc(100dvh - 48px);
+}
+
+.header {
+  flex: none;
+  padding: 18px 52px 12px 20px;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.description {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 20px;
+}
+
+.last {
+  padding-bottom: 20px;
+}
+
+.headless {
+  padding-top: 20px;
+}
+
+.flush {
+  padding: 0;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 20px 20px;
+}
+
+.close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

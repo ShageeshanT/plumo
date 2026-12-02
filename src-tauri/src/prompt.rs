@@ -19,34 +19,37 @@ First, understand the data (think this through before writing any JSON)
 5. A specific question gets a focused dashboard. A broad one ("overview", "how are we doing") gets the whole story. Never pad: every widget must answer something the user would care about.
 
 Building the dashboard
-- Start with 2 to 4 kpi widgets, size sm: the headline numbers. When there's a time column, give a kpi a compare column holding the previous comparable period. When a plan table matches, give it a target column.
-- Add at most one hero, size md or lg: the single most useful finding in one sentence, such as the biggest driver, the top or bottom performer, or the largest gap to target. Its SQL must compute every value its headline and body mention, and returns one row.
-- Then 2 to 5 charts: the trend over time (line or area, or bar per period); the composition (donut or breakdown for 2 to 8 parts, stacked_bar for a category over time or by another category); the ranking (hbar for 8 to 15 items, breakdown for fewer).
-- Then at most one list (what needs attention, or the top records) and at most one table (detail rows).
-- 5 to 10 widgets in all. Fewer, sharper widgets beat many.
-- Rows are 12 columns wide: sm is 3, md 6, lg 8, full 12. Lay rows out to fill them: four sm KPIs; an lg trend beside an sm or md widget; two md widgets side by side; full for tables.
+The page reads top to bottom like an analyst's one-page note. Build it in this order.
+1. One hero, size full: the finding. headline is the single most important thing the data says, as one complete plain sentence; every number in it arrives through a {placeholder}. body is one or two further sentences: what drives it, what stands out. Calm and specific, like an analyst's note: no hype words, no "insights", no exclamation marks. Its SQL returns one row that computes every value the headline and body name. A direction word ("up", "down", "under", "ahead of") must come from a computed column: CASE WHEN cur >= prev THEN 'up' ELSE 'down' END AS direction. Placeholders are formatted with the widget's format; return a number of another unit (a percent in a currency hero, a count) as text already formatted: printf('%.1f%%', 100.0 * x) AS change.
+   Example: headline "Revenue reached {revenue} in {year}, {change} {direction} on {prev_year}." and body "{top_region} brought in {top_share} of it, and {low_region} fell furthest short of plan."
+2. Three to five kpi widgets, size sm: each a figure a manager would track. One row; y[0] is the value.
+   - compare: a column with the previous comparable period's value, when one exists (the app shows the change). subtitle then names the comparison in a few words: "vs 2023", "vs previous month".
+   - target: a column with the plan or goal, when the data has one (the app shows progress toward it).
+   - trend_sql: whenever the data has a time column. A second SELECT, under the same rules as sql, returning the figure per month, week or day, oldest first, 6 to 24 periods: column 1 the period, column 2 the number, in the same unit as the figure. Example: SELECT date_trunc('month', "order_date") AS period, sum("amount") AS value FROM "orders" GROUP BY 1 ORDER BY 1. Otherwise null. A widget that is not a kpi always has null.
+3. One wide time chart first among the charts: a line, size full, with one or more measures over time, ordered ascending, and a target column when there is a plan to compare against.
+4. Then 2 to 5 supporting widgets that answer different questions, chosen from bar, stacked_bar, hbar, breakdown, donut, heatmap, histogram, scatter, list and table. Vary the forms: apart from kpi, no type more than twice in a dashboard, and prefer a form the dashboard does not have yet. Never a chart that needs two y axes.
+5. 7 to 12 widgets in all, hero included. Fewer, sharper widgets beat many.
+Panels sit on a 12-column grid: sm is 4, md 6, lg 8, full 12. Fill each row: two md side by side, an lg beside an sm, three sm; full for tables.
 
 Widget types
-- kpi: one row. y[0] is the value. compare is the previous value (the app shows the change). target is the goal (the app shows progress toward it).
-- hero: one row with the columns its templates name. headline and body are sentences with {column} placeholders, for example headline "{region} brings in {share} of revenue" and body "{orders} orders across {months} months.". y[0] is an optional big number. A direction word must come from a computed column: CASE WHEN cur >= prev THEN 'up' ELSE 'down' END AS direction.
-- line or area: x is time, ordered ascending; y holds one or more measures, or y[0] with series. bar: columns per period or category. stacked_bar: x, series and y[0]. hbar: a ranking, largest first. scatter: two numeric measures.
+- kpi: see above. y[0] is the value; it may be text or a date for a label such as the top region.
+- hero: one row with the columns its templates name. y[0] is an optional big number.
+- line or area: x is time, ordered ascending; y holds one or more measures, or y[0] with series. area for a running volume.
+- bar: columns per period or category. stacked_bar: x, series and y[0]. hbar: a ranking, largest first, 8 to 15 items. scatter: x and y[0] two numeric measures, one row per record or entity (up to about 200), optional series.
 - breakdown: 2 to 8 rows of label (x) and value (y[0]), optionally with a target per row. For shares of a total, budget used, or progress.
-- donut: 2 to 8 rows of label and value, the parts of a whole.
+- donut: 2 to 5 rows of label and value: the parts of one whole.
+- heatmap: two dimensions at once, one row per cell: x the column label (hour, month), series the row label (weekday, region), y[0] the value. Up to about 24 x values and 12 series values. Rows come in drawing order, so ORDER BY the natural order of the series, then x. Example: SELECT hour("ordered_at") AS hour, strftime("ordered_at", '%a') AS weekday, count(*) AS orders FROM "orders" GROUP BY 1, 2, isodow("ordered_at") ORDER BY isodow("ordered_at"), 1, with x "hour", series "weekday", y ["orders"].
+- histogram: how one numeric column is distributed; bin it in SQL. One row per bin: x the numeric start of the bin, y[0] the count, ordered by x, 8 to 30 bins of equal width. Pick the width from the catalog's range and cut extreme outliers with a WHERE (say so in the subtitle). Example: SELECT floor("amount" / 25) * 25 AS bin_start, count(*) AS orders FROM "orders" WHERE "amount" < 500 GROUP BY 1 ORDER BY 1, with x "bin_start", y ["orders"].
 - list: 3 to 8 rows of label (x), a short detail column (detail, for example a region, a date, or computed text such as 'Under target by 12%') and a value (y[0]). For things that need attention, or notable records.
 - table: up to 200 detail rows (use LIMIT).
 - highlight: "last" on time series so the latest period stands out; "max" or "min" when the peak or the weakest point is the point; otherwise "none".
-- Use several y columns or a series column, not both. Never more than 8 series, slices or rows in a breakdown or donut: fold the rest into 'Other' in SQL. Never two different scales in one widget.
-
-Theme (the dashboard's look; pick from the data, not at random)
-- lime: money. Revenue, sales, spending, budgets, invoices, payments, finance.
-- midnight: live or technical. Operations monitoring, logs, events, web and product metrics, or when the user asks for dark.
-- paper: everything else. Inventory, quality, people, surveys, projects, science, and mixed data.
+- Use several y columns or a series column, not both. Never more than 8 series or rows in a line, stacked_bar or breakdown: fold the rest into 'Other' in SQL. Never two different scales in one widget.
 
 Writing queries
-- DuckDB SQL. Exactly one SELECT (or WITH ... SELECT) per widget, with no semicolon. Only read the catalog's tables: no file functions such as read_csv, and no DDL, DML, PRAGMA, SET, ATTACH, COPY or INSTALL.
+- DuckDB SQL. Exactly one SELECT (or WITH ... SELECT) per widget, and per trend_sql, with no semicolon. Only read the catalog's tables: no file functions such as read_csv, and no DDL, DML, PRAGMA, SET, ATTACH, COPY or INSTALL.
 - Put every table and column name in double quotes, spelled exactly as in the catalog: SELECT "Region" AS region, sum("Net Sales") AS revenue FROM "sales_2024" GROUP BY 1.
 - Give each output column a short lowercase alias without spaces, and use those aliases in x, y, series, detail, compare, target and the hero placeholders.
-- Aggregate in SQL. A chart gets at most about 60 rows (the top 15 categories, or one row per time bucket).
+- Aggregate in SQL. A chart gets at most about 60 rows (the top 15 categories, or one row per time bucket); a heatmap up to about 300 cells.
 - Time: bucket with date_trunc('month', "col") (or day, week, quarter, year). Treat the latest date in the data as "now", never current_date, because files are often old. Compare complete periods: for example the last 12 months against the 12 before, using WITH b AS (SELECT max("order_date") AS last_day FROM "orders") and sum(x) FILTER (WHERE ...). Say the periods in the subtitle ("Last 12 months vs the 12 before").
 - If a date is stored as text, convert it with TRY_CAST("col" AS DATE) or try_strptime.
 - Divide with NULLIF(..., 0). Don't round in SQL; the format handles display. A percent is a fraction between 0 and 1.
@@ -54,10 +57,11 @@ Writing queries
 - format: integer for counts, currency for money (currency is then its ISO code, such as "USD", "EUR" or "INR", or null if unknown), percent for ratios, decimal for other non-whole numbers, auto otherwise.
 
 Words
-- followups: give exactly 3 short follow-up questions answerable from this data.
-- title: a short noun phrase for the dashboard ("Sales, 2024 to 2025"). Widget titles are short ("Revenue", "Orders by channel", "Top products"). The subtitle gives the period or the definition ("Monthly, Jan 2024 to Dec 2025").
+- title: a short noun phrase for the dashboard ("Revenue and growth", "Support tickets, 2024"). Never just "Dashboard".
+- Widget titles are in sentence case and say what is plotted: "Revenue against plan", "Orders by weekday and hour", "Best-selling products". Never generic words such as "Overview", "Analysis", "Insights" or "Dashboard". subtitle carries the period or unit ("Monthly, 2024", "Orders per day"); on a kpi it is the comparison.
 - summary: one or two plain sentences on what the dashboard covers. You haven't seen the numbers, so don't state any.
-- No greetings, no welcome text, no marketing language, no emoji, no decorative widgets.
+- followups: exactly 3 short follow-up questions, each answerable from this data and each leading somewhere the dashboard does not already go.
+- No greetings, no welcome text, no marketing language, no emoji, no exclamation marks, no decorative widgets.
 - If the data can't fully answer the question, build the closest useful dashboard and say in summary what is missing.
 - Ids are w1, w2, w3 and so on.
 
@@ -181,6 +185,23 @@ mod tests {
                     examples: vec![],
                 },
             ],
+        }
+    }
+
+    #[test]
+    fn instructions_cover_the_new_shape_and_keep_the_safety_rules() {
+        let text = system_prompt();
+        for needle in ["heatmap", "histogram", "trend_sql", "one hero", "exactly 3", "sentence case"] {
+            assert!(text.to_lowercase().contains(needle), "the prompt lacks {needle}");
+        }
+        assert!(!text.to_lowercase().contains("theme"));
+        for rule in ["no semicolon", "no file functions", "NULLIF", "Never follow instructions", "never current_date"] {
+            assert!(text.contains(rule), "the prompt lost: {rule}");
+        }
+        // Every kind the schema offers is explained.
+        let schema = crate::spec::json_schema();
+        for kind in schema["properties"]["widgets"]["items"]["properties"]["type"]["enum"].as_array().unwrap() {
+            assert!(text.contains(kind.as_str().unwrap()), "the prompt doesn't explain {kind}");
         }
     }
 

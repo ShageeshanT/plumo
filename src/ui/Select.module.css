@@ -1,0 +1,51 @@
+.trigger {
+  composes: box from './TextField.module.css';
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 120px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.trigger[data-state='open'] {
+  border-color: var(--border-strong);
+}
+
+.trigger[data-placeholder] .value {
+  color: var(--ink-3);
+}
+
+.sm {
+  height: 26px;
+  padding: 0 6px 0 8px;
+}
+
+.value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--ink-3);
+}
+
+.content {
+  min-width: var(--radix-select-trigger-width);
+  max-width: 320px;
+  max-height: var(--radix-select-content-available-height);
+}
+
+.item {
+  composes: item from './Menu.module.css';
+}
+
+.check {
+  composes: icon from './Menu.module.css';
+}

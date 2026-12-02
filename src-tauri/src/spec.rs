@@ -7,13 +7,13 @@ use serde_json::{json, Value};
 use crate::engine::QueryResult;
 
 pub const MAX_WIDGETS: usize = 12;
+/// Most rows kept from a kpi's trend query.
+pub const MAX_TREND_ROWS: usize = 120;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DashboardSpec {
     pub title: String,
     pub summary: String,
-    #[serde(default)]
-    pub theme: Theme,
     pub widgets: Vec<Widget>,
     #[serde(default)]
     pub followups: Vec<String>,
@@ -27,6 +27,9 @@ pub struct Widget {
     pub title: String,
     pub subtitle: Option<String>,
     pub sql: String,
+    /// kpi only: a second SELECT returning the figure over time, oldest first.
+    #[serde(default)]
+    pub trend_sql: Option<String>,
     pub x: Option<String>,
     #[serde(default)]
     pub y: Vec<String>,
@@ -46,15 +49,6 @@ pub struct Widget {
     pub format: ValueFormat,
     pub currency: Option<String>,
     pub size: WidgetSize,
-}
-
-#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum Theme {
-    #[default]
-    Paper,
-    Lime,
-    Midnight,
 }
 
 #[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -82,6 +76,8 @@ pub enum WidgetKind {
     Donut,
     List,
     Scatter,
+    Heatmap,
+    Histogram,
     Table,
 }
 
@@ -114,7 +110,7 @@ pub fn json_schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "summary", "theme", "widgets", "followups"],
+        "required": ["title", "summary", "widgets", "followups"],
         "properties": {
             "followups": { "type": "array", "items": { "type": "string" } },
             "title": { "type": "string", "description": "Short, specific dashboard title." },
@@ -122,21 +118,16 @@ pub fn json_schema() -> Value {
                 "type": "string",
                 "description": "One or two plain sentences on what it shows, without numbers."
             },
-            "theme": {
-                "type": "string",
-                "enum": ["paper", "lime", "midnight"],
-                "description": "Window theme: paper for analysis, lime for money, midnight for live or dark."
-            },
             "widgets": {
                 "type": "array",
                 "minItems": 4,
                 "maxItems": MAX_WIDGETS,
-                "description": "4 to 12 widgets, with at most one featured hero insight.",
+                "description": "4 to 12 widgets, with at most one hero (the finding).",
                 "items": {
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
-                        "id", "type", "title", "subtitle", "sql", "x", "y", "series",
+                        "id", "type", "title", "subtitle", "sql", "trend_sql", "x", "y", "series",
                         "detail", "compare", "target", "highlight", "headline", "body",
                         "format", "currency", "size"
                     ],
@@ -146,30 +137,31 @@ pub fn json_schema() -> Value {
                             "type": "string",
                             "enum": [
                                 "kpi", "hero", "line", "area", "bar", "stacked_bar", "hbar",
-                                "breakdown", "donut", "list", "scatter", "table"
+                                "breakdown", "donut", "list", "scatter", "heatmap", "histogram", "table"
                             ],
                             "description": "Widget kind, defining the query shape and visualization."
                         },
                         "title": { "type": "string", "description": "Widget title." },
                         "subtitle": nullable_string("Optional one-line context, e.g. the period covered."),
                         "sql": { "type": "string", "description": "One DuckDB SELECT." },
-                        "x": nullable_string("Label, category or time output column; numeric for scatter."),
+                        "trend_sql": nullable_string("Kpi only: a second SELECT with the figure per period, oldest first (period, number); else null."),
+                        "x": nullable_string("Label, category or time output column; numeric for scatter and histogram."),
                         "y": {
                             "type": "array",
                             "items": { "type": "string" },
-                            "description": "Numeric value columns; kpi and hero use y[0] as the big number."
+                            "description": "Numeric value columns; kpi and hero use y[0] as the big number; heatmap and histogram use y[0]."
                         },
-                        "series": nullable_string("Long-format column that splits values into series."),
+                        "series": nullable_string("Long-format column that splits values into series; the row labels of a heatmap."),
                         "detail": nullable_string("List secondary text column under each label."),
-                        "compare": nullable_string("Kpi or hero baseline value column for a delta pill."),
+                        "compare": nullable_string("Kpi baseline value column (previous period) for the change."),
                         "target": nullable_string("Kpi, breakdown, bar or line target or goal value column."),
                         "highlight": {
                             "type": "string",
                             "enum": ["none", "last", "max", "min"],
                             "description": "Mark to accent on bar, line, area, hbar or breakdown."
                         },
-                        "headline": nullable_string("Hero sentence template with {column} placeholders."),
-                        "body": nullable_string("Hero supporting template with {column} placeholders."),
+                        "headline": nullable_string("Hero only: the finding as one sentence with {column} placeholders."),
+                        "body": nullable_string("Hero only: one or two supporting sentences with {column} placeholders."),
                         "format": {
                             "type": "string",
                             "enum": ["auto", "integer", "decimal", "percent", "currency"],
@@ -232,6 +224,11 @@ pub fn normalize(spec: &mut DashboardSpec) {
             widget.title = format!("Widget {}", i + 1);
         }
         widget.y.retain(|c| !c.trim().is_empty());
+        if widget.kind != WidgetKind::Kpi
+            || widget.trend_sql.as_deref().is_some_and(|t| t.trim().is_empty())
+        {
+            widget.trend_sql = None;
+        }
         if widget.x.as_deref().is_some_and(|x| x.trim().is_empty()) {
             widget.x = None;
         }
@@ -330,6 +327,12 @@ pub fn check_result(widget: &mut Widget, result: &QueryResult) -> Result<(), Str
     if matches!(widget.kind, WidgetKind::Donut | WidgetKind::Breakdown) && result.rows.len() < 2 {
         return Err("donut and breakdown need at least two rows".into());
     }
+    if matches!(widget.kind, WidgetKind::Heatmap | WidgetKind::Histogram) && result.rows.len() < 2 {
+        return Err("a heatmap or histogram needs at least two rows".into());
+    }
+    if widget.kind == WidgetKind::Heatmap && widget.series.is_none() {
+        return Err("a heatmap needs x, series and a numeric y column".into());
+    }
 
     for name in [&mut widget.x, &mut widget.series, &mut widget.detail]
         .into_iter().flatten()
@@ -354,14 +357,22 @@ pub fn check_result(widget: &mut Widget, result: &QueryResult) -> Result<(), Str
             }
         }
     }
-    if widget.kind == WidgetKind::Scatter {
+    if matches!(widget.kind, WidgetKind::Scatter | WidgetKind::Histogram) {
         let x = widget.x.as_deref().unwrap_or_default();
         let i = find_column(result, x).unwrap_or(0);
         if result.types.get(i).map(String::as_str) != Some("number") {
-            return Err("a scatter chart needs a numeric x column".into());
+            let name = if widget.kind == WidgetKind::Scatter { "a scatter chart" } else { "a histogram" };
+            return Err(format!("{name} needs a numeric x column"));
         }
     }
     Ok(())
+}
+
+/// A kpi's trend is only a bonus: it is kept when it has at least two rows and
+/// a numeric second column (period, number), and dropped otherwise.
+pub fn usable_trend(result: QueryResult) -> Option<QueryResult> {
+    let numeric = result.types.get(1).map(String::as_str) == Some("number");
+    (result.columns.len() >= 2 && result.rows.len() >= 2 && numeric).then_some(result)
 }
 
 #[cfg(test)]
@@ -375,6 +386,7 @@ mod tests {
             title: "T".into(),
             subtitle: None,
             sql: "SELECT 1".into(),
+            trend_sql: None,
             x: x.map(String::from),
             y: y.iter().map(|s| s.to_string()).collect(),
             series: None,
@@ -416,7 +428,6 @@ mod tests {
         let spec = parse(&json!({
             "title": "Old dashboard", "summary": "Saved in v1", "widgets": [value]
         }).to_string()).unwrap();
-        assert_eq!(spec.theme, Theme::Paper);
         assert!(spec.followups.is_empty());
         let w = &spec.widgets[0];
         assert_eq!(w.kind, WidgetKind::Donut);
@@ -543,6 +554,8 @@ mod tests {
             WidgetKind::StackedBar,
             WidgetKind::Hbar,
             WidgetKind::Scatter,
+            WidgetKind::Heatmap,
+            WidgetKind::Histogram,
             WidgetKind::Donut,
             WidgetKind::Breakdown,
             WidgetKind::List,
@@ -564,7 +577,6 @@ mod tests {
         let mut spec = DashboardSpec {
             title: "T".into(),
             summary: "S".into(),
-            theme: Theme::Paper,
             followups: vec![],
             widgets: vec![
                 widget(WidgetKind::Hero, None, &["value"]),
@@ -596,7 +608,6 @@ mod tests {
         let mut spec = DashboardSpec {
             title: " ".into(),
             summary: "s".into(),
-            theme: Theme::Paper,
             followups: vec![],
             widgets: vec![widget(WidgetKind::Kpi, None, &["a"]), widget(WidgetKind::Kpi, None, &["a"])],
         };
@@ -621,5 +632,128 @@ mod tests {
         let properties = item["properties"].as_object().unwrap().len();
         assert_eq!(required, properties);
         assert_eq!(item["additionalProperties"], json!(false));
+    }
+    fn rows(columns: &[&str], types: &[&str], rows: Vec<Vec<Value>>) -> QueryResult {
+        QueryResult { rows, ..result(columns, types) }
+    }
+
+    #[test]
+    fn schema_has_new_kinds_and_trend_sql_but_no_theme() {
+        let schema = json_schema();
+        assert!(!schema["required"].as_array().unwrap().contains(&json!("theme")));
+        assert!(schema["properties"].get("theme").is_none());
+        let item = &schema["properties"]["widgets"]["items"];
+        assert!(item["required"].as_array().unwrap().contains(&json!("trend_sql")));
+        assert!(item["properties"].get("trend_sql").is_some());
+        let kinds = item["properties"]["type"]["enum"].as_array().unwrap();
+        for kind in ["heatmap", "histogram"] {
+            assert!(kinds.contains(&json!(kind)), "schema lacks {kind}");
+        }
+        // Every kind the schema offers can be read back.
+        for kind in kinds {
+            let w = json!({ "id": "w1", "type": kind, "title": "T", "subtitle": null, "sql": "SELECT 1",
+                "x": null, "format": "auto", "currency": null, "size": "md" });
+            serde_json::from_value::<Widget>(w).unwrap();
+        }
+    }
+
+    #[test]
+    fn v2_documents_with_a_theme_and_no_trend_sql_still_load() {
+        let mut value = serde_json::to_value(widget(WidgetKind::Kpi, None, &["value"])).unwrap();
+        value.as_object_mut().unwrap().remove("trend_sql");
+        let text = json!({
+            "title": "Saved in v2", "summary": "S", "theme": "midnight",
+            "followups": ["Q?"], "widgets": [value]
+        }).to_string();
+        let spec = parse(&text).unwrap();
+        assert_eq!(spec.widgets[0].trend_sql, None);
+        let again = serde_json::to_value(&spec).unwrap();
+        assert!(again.get("theme").is_none());
+        assert_eq!(again["widgets"][0]["trend_sql"], Value::Null);
+    }
+
+    #[test]
+    fn heatmap_needs_x_series_numeric_y_and_two_rows() {
+        let r = rows(
+            &["Hour", "Weekday", "Orders"],
+            &["number", "text", "number"],
+            vec![vec![json!(9), json!("Mon"), json!(4)], vec![json!(10), json!("Mon"), json!(7)]],
+        );
+        let mut w = widget(WidgetKind::Heatmap, Some("hour"), &["orders"]);
+        w.series = Some("weekday".into());
+        check_result(&mut w, &r).unwrap();
+        assert_eq!((w.x.as_deref(), w.series.as_deref(), w.y[0].as_str()), (Some("Hour"), Some("Weekday"), "Orders"));
+
+        let mut no_series = w.clone();
+        no_series.series = None;
+        assert!(check_result(&mut no_series, &r).unwrap_err().contains("series"));
+        let mut no_x = w.clone();
+        no_x.x = None;
+        assert!(check_result(&mut no_x, &r).unwrap_err().contains("x column"));
+        let mut text_y = w.clone();
+        text_y.y = vec!["Weekday".into()];
+        assert!(check_result(&mut text_y, &r).unwrap_err().contains("numeric"));
+        let mut one = r.clone();
+        one.rows.truncate(1);
+        assert!(check_result(&mut w, &one).unwrap_err().contains("two rows"));
+    }
+
+    #[test]
+    fn histogram_needs_numeric_x_numeric_y_and_two_rows() {
+        let r = rows(
+            &["Bin", "Orders"],
+            &["number", "number"],
+            vec![vec![json!(0), json!(30)], vec![json!(25), json!(51)], vec![json!(50), json!(12)]],
+        );
+        let mut w = widget(WidgetKind::Histogram, Some("bin"), &["orders"]);
+        check_result(&mut w, &r).unwrap();
+        assert_eq!(w.x.as_deref(), Some("Bin"));
+
+        let text_x = rows(&["Bin", "Orders"], &["text", "number"], r.rows.clone());
+        assert!(check_result(&mut w, &text_x).unwrap_err().contains("numeric x"));
+        let text_y = rows(&["Bin", "Orders"], &["number", "text"], r.rows.clone());
+        assert!(check_result(&mut w, &text_y).unwrap_err().contains("numeric"));
+        let mut one = r.clone();
+        one.rows.truncate(1);
+        assert!(check_result(&mut w, &one).unwrap_err().contains("two rows"));
+        let mut no_y = widget(WidgetKind::Histogram, Some("Bin"), &[]);
+        assert!(check_result(&mut no_y, &r).unwrap_err().contains("y column"));
+    }
+
+    #[test]
+    fn a_trend_needs_two_rows_and_a_numeric_second_column() {
+        let two = vec![vec![json!("2024-01-01"), json!(1)], vec![json!("2024-02-01"), json!(2)]];
+        assert!(usable_trend(rows(&["month", "v"], &["date", "number"], two.clone())).is_some());
+        assert!(usable_trend(rows(&["month", "v"], &["date", "text"], two.clone())).is_none());
+        assert!(usable_trend(rows(&["month", "v"], &["date", "number"], two[..1].to_vec())).is_none());
+        assert!(usable_trend(rows(&["month", "v"], &["date", "number"], vec![])).is_none());
+        let one_column = vec![vec![json!(1)], vec![json!(2)]];
+        assert!(usable_trend(rows(&["v"], &["number"], one_column)).is_none());
+    }
+
+    #[test]
+    fn trend_sql_goes_through_the_same_sql_guard_and_only_kpis_keep_it() {
+        let trend = "SELECT date_trunc('month', \"d\") AS period, sum(\"v\") AS value FROM \"t\" GROUP BY 1 ORDER BY 1";
+        assert!(crate::engine::clean_sql(trend).is_ok());
+        for bad in ["DELETE FROM t", "INSERT INTO t VALUES (1)", "SELECT 1; DROP TABLE t", "COPY t TO 'x.csv'", ""] {
+            assert!(crate::engine::clean_sql(bad).is_err(), "accepted {bad}");
+        }
+
+        let mut kpi = widget(WidgetKind::Kpi, None, &["a"]);
+        kpi.trend_sql = Some(trend.into());
+        let mut blank = widget(WidgetKind::Kpi, None, &["a"]);
+        blank.trend_sql = Some("  ".into());
+        let mut bar = widget(WidgetKind::Bar, Some("a"), &["b"]);
+        bar.trend_sql = Some(trend.into());
+        let mut spec = DashboardSpec {
+            title: "T".into(),
+            summary: "S".into(),
+            followups: vec![],
+            widgets: vec![kpi, blank, bar],
+        };
+        normalize(&mut spec);
+        assert_eq!(spec.widgets[0].trend_sql.as_deref(), Some(trend));
+        assert_eq!(spec.widgets[1].trend_sql, None);
+        assert_eq!(spec.widgets[2].trend_sql, None);
     }
 }

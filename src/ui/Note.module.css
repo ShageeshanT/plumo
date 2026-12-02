@@ -1,0 +1,37 @@
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--r-lg);
+}
+
+.neutral {
+  background: var(--fill);
+  color: var(--ink-2);
+}
+
+.warn {
+  background: var(--warn-fill);
+  color: var(--warn);
+}
+
+.error {
+  background: var(--neg-fill);
+  color: var(--neg);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* With a 26px button the note keeps the height of a one-line note. */
+.withAction {
+  padding: 5px 5px 5px 12px;
+}
+
+.withAction .text {
+  padding: 3px 0;
+}

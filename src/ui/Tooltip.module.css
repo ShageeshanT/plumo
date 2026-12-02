@@ -1,0 +1,13 @@
+/* Ink surface: dark on the light theme, light on the dark theme, readable on both. */
+.tooltip {
+  z-index: 70;
+  max-width: 280px;
+  padding: 4px 8px;
+  border-radius: var(--r);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.4;
+  user-select: none;
+}

@@ -1,0 +1,50 @@
+.label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 14px 8px 4px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 20px;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  border-radius: var(--r-sm);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  transition: color var(--fast) var(--ease);
+}
+
+.toggle:hover {
+  color: var(--ink);
+}
+
+.chevron {
+  flex: none;
+  transition: transform var(--fast) var(--ease);
+}
+
+.open {
+  transform: rotate(90deg);
+}
+
+.action {
+  display: flex;
+  flex: none;
+  margin: 0 -2px 0 auto;
+}

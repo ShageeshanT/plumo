@@ -223,7 +223,6 @@ mod tests {
             spec: DashboardSpec {
                 title: "T".into(),
                 summary: "S".into(),
-                theme: crate::spec::Theme::Paper,
                 widgets: vec![],
                 followups: vec![],
             },

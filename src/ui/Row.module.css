@@ -1,0 +1,100 @@
+.row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--r);
+  color: var(--ink-2);
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.row:hover,
+.row:has([data-state='open']) {
+  background: var(--fill);
+}
+
+.active,
+.active:hover {
+  background: var(--fill-strong);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+/* The ring goes around the whole row (actions included), inset so neighbours don't cover it. */
+.main:focus-visible {
+  outline: none;
+}
+
+.row:has(> .main:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wrap .label {
+  white-space: normal;
+}
+
+.trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+
+/* Actions keep their place in the tab order while hidden: zero width, not display: none. */
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  width: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+.row:hover > .actions,
+.row:focus-within > .actions,
+.row:has([data-state='open']) > .actions {
+  width: auto;
+  padding-right: 6px;
+  overflow: visible;
+  opacity: 1;
+}
+
+.hasActions:hover .trailing,
+.hasActions:focus-within .trailing,
+.hasActions:has([data-state='open']) .trailing {
+  display: none;
+}

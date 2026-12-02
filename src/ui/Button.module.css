@@ -1,0 +1,111 @@
+/* Shared by Button and IconButton. */
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.button:hover:not(:disabled),
+.button[data-state='open'] {
+  background: var(--fill);
+}
+
+.button:active:not(:disabled, [data-loading]) {
+  background: var(--fill-strong);
+}
+
+.button:disabled {
+  opacity: 0.45;
+}
+
+.button[data-loading] {
+  cursor: progress;
+}
+
+.sm {
+  height: 26px;
+  padding: 0 8px;
+}
+
+.ghost {
+  border-color: transparent;
+}
+
+.solid {
+  border-color: var(--btn-bg);
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+}
+
+.solid:hover:not(:disabled),
+.solid:active:not(:disabled, [data-loading]),
+.solid[data-state='open'] {
+  background: color-mix(in srgb, var(--btn-bg) 84%, var(--bg));
+}
+
+.danger {
+  color: var(--neg);
+}
+
+.danger:hover:not(:disabled),
+.danger:active:not(:disabled, [data-loading]) {
+  background: var(--neg-fill);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.hidden {
+  visibility: hidden;
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+/* Icon-only: square, 30px, 26px or 20px. */
+.square {
+  width: 30px;
+  padding: 0;
+}
+
+.square.sm {
+  width: 26px;
+}
+
+.xs {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: var(--r-sm);
+}
+
+/* A borderless icon button is quieter until hovered, as the sample's panel "more" button. */
+.square.ghost {
+  color: var(--ink-3);
+}
+
+.square.ghost:hover:not(:disabled),
+.square.ghost[data-state='open'] {
+  color: var(--ink);
+}

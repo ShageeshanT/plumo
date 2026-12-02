@@ -1,0 +1,50 @@
+.root {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  flex: none;
+  justify-self: start;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.sm {
+  height: 26px;
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.sm .item {
+  padding: 0 8px;
+}
+
+.item:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.item[data-state='checked'] {
+  background: var(--fill-strong);
+  color: var(--ink);
+}
+
+.item:disabled {
+  opacity: 0.45;
+}
+
+.item:focus-visible {
+  outline-offset: 0;
+}

@@ -9,7 +9,6 @@ import type {
   FolderInfo,
   QueryResult,
   Settings,
-  Theme,
   Widget,
 } from './types';
 
@@ -70,6 +69,7 @@ const demoFolder: FolderInfo = {
         column('channel', 'VARCHAR', 3),
         column('revenue', 'DOUBLE'),
         column('units', 'BIGINT'),
+        column('order_hour', 'BIGINT', 13),
       ],
     },
     {
@@ -114,7 +114,7 @@ function demoRows(table: string): CellValue[][] {
     `2024-${String(i % 12 + 1).padStart(2, '0')}-${String(i % 28 + 1).padStart(2, '0')}`,
     i % 1920 + 1, ['North', 'South', 'East', 'West'][i % 4],
     ['Technology', 'Furniture', 'Office', 'Lifestyle'][i % 4],
-    ['Online', 'Retail', 'Wholesale'][i % 3], 45 + i % 240, i % 8 + 1,
+    ['Online', 'Retail', 'Wholesale'][i % 3], 45 + i % 240, i % 8 + 1, i % 13 + 8,
   ]);
 }
 
@@ -189,8 +189,11 @@ function checkDemoWidget(widget: Widget, result: QueryResult) {
   for (const name of [widget.compare, widget.target]) {
     if (name && result.types[result.columns.indexOf(name)] !== 'number') throw `Column "${name}" must be numeric.`;
   }
-  if (widget.type === 'scatter' && result.types[result.columns.indexOf(widget.x!)] !== 'number') throw 'A scatter chart needs a numeric x column.';
-  if (['donut', 'breakdown'].includes(widget.type) && result.rows.length < 2) throw 'This widget needs at least two rows.';
+  if (['scatter', 'histogram'].includes(widget.type) && result.types[result.columns.indexOf(widget.x!)] !== 'number') {
+    throw `A ${widget.type} needs a numeric x column.`;
+  }
+  if (widget.type === 'heatmap' && !widget.series) throw 'A heatmap needs x, series and a numeric y column.';
+  if (['donut', 'breakdown', 'heatmap', 'histogram'].includes(widget.type) && result.rows.length < 2) throw 'This widget needs at least two rows.';
   if (widget.type === 'hero') {
     if (!widget.headline?.trim()) throw 'A hero needs a headline.';
     for (const field of ['headline', 'body'] as const) {
@@ -214,30 +217,68 @@ function dashboardList(): DashboardMeta[] {
     widgets: doc.spec.widgets.length, pinned: settings.pinned_dashboards.includes(doc.id), can_undo: doc.versions.length > 0,
   })).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_ms - a.updated_ms);
 }
+/** A kpi's trend is a bonus: any failure, or a result that can't draw a line, gives null. */
+function demoTrend(widget: Widget): QueryResult | null {
+  if (widget.type !== 'kpi' || !widget.trend_sql) return null;
+  try {
+    const trend = demoQuery(widget.trend_sql);
+    trend.rows = trend.rows.slice(0, 120);
+    return trend.columns.length >= 2 && trend.rows.length >= 2 && trend.types[1] === 'number' ? trend : null;
+  } catch {
+    return null;
+  }
+}
 function refreshDemo(view: DashboardView) {
   view.data = view.doc.spec.widgets.map((widget) => {
-    try { return { id: widget.id, result: demoQuery(widget.sql), error: null }; }
-    catch (error) { return { id: widget.id, result: null, error: String(error) }; }
+    try { return { id: widget.id, result: demoQuery(widget.sql), trend: demoTrend(widget), error: null }; }
+    catch (error) { return { id: widget.id, result: null, trend: null, error: String(error) }; }
   });
   view.doc.updated_ms = Date.now();
   saved.set(view.doc.id, view);
   return structuredClone(view);
 }
 
+// The first demo dashboard reproduces design/sample-dashboard.html; its arrays are the sample's, in dollars.
 const monthlyRevenue = [
-  72800, 79400, 86200, 90100, 102800, 97800, 108400, 103900, 116200, 112600, 130800, 147600,
+  73000, 79500, 82400, 90100, 103200, 100900, 108600, 104300, 116200, 112800, 130000, 147600,
 ];
 const monthlyTargets = [
-  80000, 85000, 90000, 95000, 105000, 100000, 110000, 110000, 120000, 125000, 140000, 140000,
+  82000, 86000, 90000, 94000, 100000, 104000, 106000, 110000, 114000, 120000, 138000, 156000,
 ];
-const monthlyOrders = [710, 760, 740, 995, 1075, 1044, 1082, 1030, 1230, 1160, 1324, 1330];
+const monthlyOrders = [780, 830, 850, 930, 1040, 1010, 1080, 1050, 1150, 1120, 1310, 1330];
+const monthlyAverage = [93.6, 95.8, 96.9, 96.9, 99.2, 99.9, 100.6, 99.3, 101, 100.7, 99.2, 111];
+/** Online and retail share of each month's revenue; wholesale is the rest. */
+const channelShares = [
+  [0.48, 0.37], [0.49, 0.37], [0.49, 0.36], [0.5, 0.36], [0.51, 0.35], [0.51, 0.35],
+  [0.52, 0.34], [0.52, 0.34], [0.53, 0.33], [0.53, 0.33], [0.54, 0.33], [0.55, 0.32],
+];
+const channels = ['Online', 'Retail', 'Wholesale'];
 const month = (i: number) => `2024-${String(i + 1).padStart(2, '0')}-01`;
+const byMonth = (values: number[]): CellValue[][] => values.map((value, i) => [month(i), value]);
+const channelRows: CellValue[][] = monthlyRevenue.flatMap((total, i) => {
+  const online = Math.round(total * channelShares[i][0]);
+  const retail = Math.round(total * channelShares[i][1]);
+  return [online, retail, total - online - retail].map((value, n): CellValue[] => [month(i), channels[n], value]);
+});
 const regionRows: CellValue[][] = [
   ['North', 418260, 440000],
   ['South', 324636, 340000],
   ['East', 287178, 300000],
   ['West', 218526, 220000],
 ];
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** Orders by weekday and hour, scaled to the 12,480 orders in the demo data. */
+function heatmapRows(): CellValue[][] {
+  const hourWeight = [0.3, 0.55, 0.8, 1, 0.95, 0.8, 0.7, 0.75, 0.85, 0.8, 0.6, 0.4, 0.25];
+  const dayWeight = [1, 1.05, 1.1, 1.15, 1.1, 0.8, 0.6];
+  const cells = weekdays.flatMap((day, d) => hourWeight.map((w, h) => ({ day, hour: h + 8, weight: w * dayWeight[d] })));
+  const total = cells.reduce((sum, cell) => sum + cell.weight, 0);
+  const rows = cells.map((cell): CellValue[] => [cell.hour, cell.day, Math.round((cell.weight / total) * 12480)]);
+  const peak = rows.reduce((best, row, i) => (Number(row[2]) > Number(rows[best][2]) ? i : best), 0);
+  rows[peak][2] = Number(rows[peak][2]) + 12480 - rows.reduce((sum, row) => sum + Number(row[2]), 0);
+  return rows;
+}
+
 const regionSql = `WITH actual AS (
   SELECT region, SUM(revenue) AS revenue FROM orders GROUP BY region
 ), goals AS (
@@ -246,16 +287,26 @@ const regionSql = `WITH actual AS (
 SELECT a.region, a.revenue, g.goal
 FROM actual a JOIN goals g USING (region)
 ORDER BY a.revenue DESC`;
-const trendSql = `WITH actual AS (
+const monthly = (expression: string, name: string) => `SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month,
+  ${expression} AS ${name}
+FROM orders GROUP BY 1 ORDER BY 1`;
+const planSql = `WITH actual AS (
   SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month, SUM(revenue) AS revenue
   FROM orders GROUP BY 1
 ), goals AS (
-  SELECT month, SUM(revenue_target) AS goal FROM targets GROUP BY month
+  SELECT month, SUM(revenue_target) AS plan FROM targets GROUP BY month
 )
-SELECT a.month, a.revenue, g.goal
+SELECT a.month, a.revenue, g.plan
 FROM actual a JOIN goals g USING (month) ORDER BY a.month`;
+const channelSql = (order: string) => `SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month, channel, SUM(revenue) AS revenue
+FROM orders GROUP BY 1, 2 ORDER BY ${order}`;
+const yearOverYear = (measure: string, name: string) => `SELECT ${measure} FILTER (WHERE year(order_date) = 2024) AS ${name},
+  ${measure} FILTER (WHERE year(order_date) = 2023) AS previous
+FROM orders`;
 
-function demoDashboard(theme: Theme, id: string, question: string): DashboardView {
+type DemoKind = 'revenue' | 'operations' | 'store';
+
+function demoDashboard(kind: DemoKind, id: string, question: string): DashboardView {
   const widgets: Widget[] = [];
   const data: DashboardView['data'] = [];
   const add = (
@@ -267,16 +318,18 @@ function demoDashboard(theme: Theme, id: string, question: string): DashboardVie
     types: ColumnKind[],
     rows: CellValue[][],
     extra: Partial<Widget> = {},
+    trend: { sql: string; rows: CellValue[][] } | null = null,
   ) => {
     const single = type === 'kpi' || type === 'hero';
     widgets.push({
       id,
       type,
       title,
-      subtitle: 'January–December 2024',
+      subtitle: single ? null : 'January–December 2024',
       sql,
+      trend_sql: trend?.sql ?? null,
       x: single || type === 'table' ? null : columns[0],
-      y: type === 'table' ? [] : [columns[single ? 0 : 1]],
+      y: type === 'table' || type === 'hero' ? [] : [columns[single ? 0 : 1]],
       series: null,
       detail: null,
       compare: null,
@@ -286,161 +339,228 @@ function demoDashboard(theme: Theme, id: string, question: string): DashboardVie
       body: null,
       format: 'currency',
       currency: 'USD',
-      size: single ? 'sm' : 'md',
+      size: type === 'kpi' ? 'sm' : type === 'hero' ? 'full' : 'md',
       ...extra,
     });
     const result: QueryResult = { columns, types, rows, truncated: false };
     demoQueries.set(queryKey(sql), structuredClone(result));
-    data.push({ id, result, error: null });
+    let trendResult: QueryResult | null = null;
+    if (trend) {
+      trendResult = { columns: ['month', columns[0]], types: ['date', 'number'], rows: trend.rows, truncated: false };
+      demoQueries.set(queryKey(trend.sql), structuredClone(trendResult));
+    }
+    data.push({ id, result, trend: trendResult, error: null });
   };
 
-  if (theme === 'lime') {
+  if (kind === 'revenue') {
     add(
-      'growth',
+      'finding',
       'hero',
-      'Growth insight',
-      `WITH halves AS (
-  SELECT SUM(revenue) FILTER (WHERE order_date >= DATE '2024-07-01') AS revenue,
-    SUM(revenue) FILTER (WHERE order_date < DATE '2024-07-01') AS previous
+      'The finding',
+      `WITH months AS (
+  SELECT SUM(revenue) AS revenue, SUM(revenue) FILTER (WHERE order_date >= DATE '2024-07-01') AS second_half
   FROM orders
 )
-SELECT revenue, previous,
-  CASE WHEN revenue >= previous THEN 'up' ELSE 'down' END AS direction
-FROM halves`,
-      ['revenue', 'previous', 'direction'],
-      ['number', 'number', 'text'],
-      [[719500, 529100, 'up']],
+SELECT revenue, (SELECT SUM(revenue_target) FROM targets) AS plan, second_half,
+  printf('%.0f%%', 100.0 * revenue / (SELECT SUM(revenue_target) FROM targets)) AS attainment,
+  printf('%.0f%%', 100.0 * (second_half / (revenue - second_half) - 1)) AS half_growth,
+  'May, July and September' AS beat_months, 'January and December' AS gap_months
+FROM months`,
+      ['revenue', 'plan', 'second_half', 'attainment', 'half_growth', 'beat_months', 'gap_months'],
+      ['number', 'number', 'number', 'text', 'text', 'text', 'text'],
+      [[1248600, 1300000, 719500, '96%', '36%', 'May, July and September', 'January and December']],
       {
-        subtitle: 'Second half versus first half · 2024',
-        compare: 'previous',
-        size: 'lg',
-        headline: 'Revenue is {direction} in the second half',
-        body: '{revenue} earned, compared with {previous} in the first half.',
+        headline: 'Revenue reached {revenue} in 2024, {attainment} of the {plan} plan.',
+        body:
+          'The second half brought in {second_half}, {half_growth} more than the first, and three months beat plan: {beat_months}. The widest gaps were in {gap_months}.',
       },
     );
     add(
-      'annual-revenue',
+      'revenue',
       'kpi',
-      'Annual revenue',
-      'SELECT SUM(revenue) AS revenue, (SELECT SUM(revenue_target) FROM targets) AS goal FROM orders',
-      ['revenue', 'goal'],
+      'Revenue',
+      yearOverYear('SUM(revenue)', 'revenue'),
+      ['revenue', 'previous'],
       ['number', 'number'],
-      [[1248600, 1300000]],
-      { target: 'goal' },
+      [[1248600, 1056345]],
+      { subtitle: 'vs 2023', compare: 'previous' },
+      { sql: monthly('SUM(revenue)', 'revenue'), rows: byMonth(monthlyRevenue) },
     );
     add(
-      'monthly-revenue',
+      'attainment',
+      'kpi',
+      'Plan attainment',
+      'SELECT SUM(revenue) / (SELECT SUM(revenue_target) FROM targets) AS attainment, 1 AS goal FROM orders',
+      ['attainment', 'goal'],
+      ['number', 'number'],
+      [[0.96, 1]],
+      { subtitle: 'against the $1.30M plan', target: 'goal', format: 'percent', currency: null },
+    );
+    add(
+      'orders',
+      'kpi',
+      'Orders',
+      yearOverYear('COUNT(*)', 'orders'),
+      ['orders', 'previous'],
+      ['number', 'number'],
+      [[12480, 11408]],
+      { subtitle: 'vs 2023', compare: 'previous', format: 'integer', currency: null },
+      { sql: monthly('COUNT(*)', 'orders'), rows: byMonth(monthlyOrders) },
+    );
+    add(
+      'average-order',
+      'kpi',
+      'Average order',
+      yearOverYear('AVG(revenue)', 'average_order'),
+      ['average_order', 'previous'],
+      ['number', 'number'],
+      [[100.05, 92.55]],
+      { subtitle: 'vs 2023', compare: 'previous' },
+      { sql: monthly('AVG(revenue)', 'average_order'), rows: byMonth(monthlyAverage) },
+    );
+    add(
+      'revenue-vs-plan',
       'line',
-      'Revenue and plan',
-      trendSql,
-      ['month', 'revenue', 'goal'],
+      'Revenue against plan',
+      planSql,
+      ['month', 'revenue', 'plan'],
       ['date', 'number', 'number'],
       monthlyRevenue.map((value, i) => [month(i), value, monthlyTargets[i]]),
-      { target: 'goal', highlight: 'last', size: 'lg' },
+      { subtitle: 'Monthly, 2024', target: 'plan', highlight: 'last', size: 'full' },
     );
     add(
-      'regional-goals',
-      'breakdown',
-      'Regional targets',
-      regionSql,
-      ['region', 'revenue', 'goal'],
-      ['text', 'number', 'number'],
-      regionRows,
-      { target: 'goal', highlight: 'max' },
+      'revenue-by-region',
+      'hbar',
+      'Revenue by region',
+      'SELECT region, SUM(revenue) AS revenue FROM orders GROUP BY region ORDER BY revenue DESC',
+      ['region', 'revenue'],
+      ['text', 'number'],
+      regionRows.map(([region, revenue]) => [region, revenue]),
+      { subtitle: 'Share of 2024 revenue' },
     );
     add(
-      'channel-share',
-      'donut',
+      'revenue-by-channel',
+      'stacked_bar',
       'Revenue by channel',
-      'SELECT channel, SUM(revenue) AS revenue FROM orders GROUP BY channel ORDER BY revenue DESC',
-      ['channel', 'revenue'],
-      ['text', 'number'],
-      [
-        ['Online', 711702],
-        ['Retail', 374580],
-        ['Wholesale', 162318],
-      ],
+      channelSql('1, 2'),
+      ['month', 'channel', 'revenue'],
+      ['date', 'text', 'number'],
+      channelRows,
+      { subtitle: 'Monthly, 2024', series: 'channel', y: ['revenue'] },
     );
     add(
-      'category-revenue',
-      'bar',
-      'Category performance',
-      'SELECT category, SUM(revenue) AS revenue FROM orders GROUP BY category ORDER BY revenue DESC',
-      ['category', 'revenue'],
-      ['text', 'number'],
+      'best-sellers',
+      'table',
+      'Best-selling products',
+      `SELECT product, category, SUM(units) AS units, SUM(revenue) AS revenue,
+  printf('%+.1f%%', 100.0 * (SUM(revenue) FILTER (WHERE year(order_date) = 2024)
+    / SUM(revenue) FILTER (WHERE year(order_date) = 2023) - 1)) AS vs_2023
+FROM orders GROUP BY product, category ORDER BY revenue DESC LIMIT 5`,
+      ['product', 'category', 'units', 'revenue', 'vs_2023'],
+      ['text', 'text', 'number', 'number', 'text'],
       [
-        ['Technology', 498000],
-        ['Furniture', 338000],
-        ['Office', 259000],
-        ['Lifestyle', 153600],
+        ['Trail Runner 2', 'Footwear', 2140, 192600, '+24.1%'],
+        ['Summit Jacket', 'Outerwear', 1015, 162400, '+12.8%'],
+        ['Daypack 22L', 'Bags', 2480, 148800, '+6.3%'],
+        ['Merino Base Layer', 'Apparel', 2210, 110500, '−3.4%'],
+        ['Ridge Boots', 'Footwear', 620, 105400, '+17.9%'],
       ],
-      { highlight: 'max' },
+      { subtitle: 'Top 5 by revenue, 2024', y: ['revenue'], size: 'full' },
     );
-  } else if (theme === 'paper') {
+  } else if (kind === 'operations') {
+    const heatmap = heatmapRows();
+    const peakCell = heatmap.reduce((best, row) => (Number(row[2]) > Number(best[2]) ? row : best));
+    const dayNames: Record<string, string> = {
+      Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday',
+    };
+    const peakDay = dayNames[String(peakCell[1])];
     add(
-      'operations-insight',
+      'finding',
       'hero',
-      'Order momentum',
+      'The finding',
       `WITH quarters AS (
   SELECT COUNT(*) FILTER (WHERE order_date >= DATE '2024-10-01') AS orders,
-    COUNT(*) FILTER (WHERE order_date >= DATE '2024-07-01'
-      AND order_date < DATE '2024-10-01') AS previous
+    COUNT(*) FILTER (WHERE order_date >= DATE '2024-07-01' AND order_date < DATE '2024-10-01') AS previous
   FROM orders
 )
-SELECT orders, previous,
-  CASE WHEN orders >= previous THEN 'up' ELSE 'down' END AS direction FROM quarters`,
-      ['orders', 'previous', 'direction'],
-      ['number', 'number', 'text'],
-      [[3814, 3342, 'up']],
+SELECT orders, printf('%.1f%%', 100.0 * ABS(orders / previous - 1)) AS change,
+  CASE WHEN orders >= previous THEN 'up' ELSE 'down' END AS direction,
+  'Thursday' AS peak_day, '11:00' AS peak_hour, 241 AS peak_orders, '$131' AS median_order
+FROM quarters`,
+      ['orders', 'change', 'direction', 'peak_day', 'peak_hour', 'peak_orders', 'median_order'],
+      ['number', 'text', 'text', 'text', 'text', 'number', 'text'],
+      [[3760, '14.6%', 'up', peakDay, `${peakCell[0]}:00`, peakCell[2], '$131']],
       {
-        subtitle: 'Fourth quarter versus third quarter · 2024',
         format: 'integer',
         currency: null,
-        compare: 'previous',
-        size: 'lg',
-        headline: 'Order volume is {direction}',
-        body: '{orders} orders in the fourth quarter, following {previous} in the third.',
+        headline: 'Orders reached {orders} in the fourth quarter, {change} {direction} on the third.',
+        body:
+          '{peak_day} at {peak_hour} is the busiest hour of the week, with {peak_orders} orders. The typical order is worth {median_order}.',
       },
     );
     add(
-      'customer-count',
+      'customers',
       'kpi',
       'Customers',
-      'SELECT COUNT(*) AS customers FROM customers',
-      ['customers'],
-      ['number'],
-      [[1920]],
-      { format: 'integer', currency: null },
+      'SELECT COUNT(*) AS customers, 1780 AS previous FROM customers',
+      ['customers', 'previous'],
+      ['number', 'number'],
+      [[1920, 1780]],
+      { subtitle: 'vs 2023', compare: 'previous', format: 'integer', currency: null },
     );
     add(
       'units-sold',
       'kpi',
       'Units sold',
-      'SELECT SUM(units) AS units FROM orders',
-      ['units'],
+      'SELECT SUM(units) AS units, 26210 AS previous FROM orders',
+      ['units', 'previous'],
+      ['number', 'number'],
+      [[28642, 26210]],
+      { subtitle: 'vs 2023', compare: 'previous', format: 'integer', currency: null },
+      {
+        sql: monthly('SUM(units)', 'units'),
+        rows: byMonth([1790, 1910, 1950, 2140, 2390, 2320, 2480, 2410, 2640, 2570, 3010, 3032]),
+      },
+    );
+    add(
+      'orders-per-day',
+      'kpi',
+      'Orders per day',
+      'SELECT COUNT(*) / 366.0 AS orders_per_day FROM orders',
+      ['orders_per_day'],
       ['number'],
-      [[28642]],
-      { format: 'integer', currency: null },
+      [[34.1]],
+      { subtitle: 'Average over 2024', format: 'decimal', currency: null },
+      {
+        sql: monthly('COUNT(*) / COUNT(DISTINCT order_date)', 'orders_per_day'),
+        rows: byMonth([25.2, 28.6, 27.4, 31, 33.5, 33.7, 34.8, 33.9, 38.3, 36.1, 43.7, 42.9]),
+      },
     );
     add(
-      'regional-customers',
-      'hbar',
-      'Customers by region',
-      'SELECT region, COUNT(*) AS customers FROM customers GROUP BY region ORDER BY customers DESC',
-      ['region', 'customers'],
-      ['text', 'number'],
-      [
-        ['North', 650],
-        ['South', 500],
-        ['East', 440],
-        ['West', 330],
-      ],
-      { format: 'integer', currency: null, highlight: 'min' },
+      'orders-per-month',
+      'area',
+      'Orders per month',
+      monthly('COUNT(*)', 'orders'),
+      ['month', 'orders'],
+      ['date', 'number'],
+      byMonth(monthlyOrders),
+      { subtitle: 'Monthly, 2024', format: 'integer', currency: null, highlight: 'last', size: 'full' },
     );
     add(
-      'customer-list',
+      'orders-by-weekday-and-hour',
+      'heatmap',
+      'Orders by weekday and hour',
+      `SELECT order_hour AS hour, strftime(order_date, '%a') AS weekday, COUNT(*) AS orders
+FROM orders GROUP BY 1, 2, isodow(order_date) ORDER BY isodow(order_date), 1`,
+      ['hour', 'weekday', 'orders'],
+      ['number', 'text', 'number'],
+      heatmap,
+      { subtitle: 'Orders placed, 2024', series: 'weekday', y: ['orders'], format: 'integer', currency: null, size: 'lg' },
+    );
+    add(
+      'most-active-customers',
       'list',
-      'Customers to know',
+      'Most active customers',
       `SELECT c.customer_name AS customer, COUNT(*) AS orders,
   c.region || ' · ' || c.segment AS detail
 FROM orders o JOIN customers c USING (customer_id)
@@ -455,12 +575,23 @@ ORDER BY orders DESC, customer LIMIT 5`,
         ['Fieldwork', 61, 'West · Small business'],
         ['Goodform', 56, 'North · Consumer'],
       ],
-      { format: 'integer', currency: null, detail: 'detail' },
+      { subtitle: 'Orders in 2024', format: 'integer', currency: null, detail: 'detail', size: 'sm' },
     );
     add(
-      'order-scatter',
+      'order-value-distribution',
+      'histogram',
+      'Order value distribution',
+      `SELECT FLOOR(revenue / 25) * 25 AS bin_start, COUNT(*) AS orders
+FROM orders GROUP BY 1 ORDER BY 1`,
+      ['bin_start', 'orders'],
+      ['number', 'number'],
+      [210, 780, 1320, 1910, 2150, 1830, 1500, 1120, 780, 520, 360].map((count, i): CellValue[] => [25 + i * 25, count]),
+      { subtitle: 'Orders by value, bins of $25', format: 'integer', currency: null },
+    );
+    add(
+      'units-against-value',
       'scatter',
-      'Order size and value',
+      'Units against order value',
       'SELECT units, revenue, channel FROM orders ORDER BY order_date, customer_id, revenue LIMIT 12',
       ['units', 'revenue', 'channel'],
       ['number', 'number', 'text'],
@@ -478,114 +609,160 @@ ORDER BY orders DESC, customer LIMIT 5`,
         [4, 185, 'Online'],
         [2, 69, 'Retail'],
       ],
-      { series: 'channel' },
-    );
-    add(
-      'segment-table',
-      'table',
-      'Customer segments',
-      'SELECT segment, COUNT(*) AS customers FROM customers GROUP BY segment ORDER BY customers DESC',
-      ['segment', 'customers'],
-      ['text', 'number'],
-      [
-        ['Consumer', 1028],
-        ['Small business', 604],
-        ['Enterprise', 288],
-      ],
-      { format: 'integer', currency: null },
+      { subtitle: 'A sample of 12 orders', series: 'channel' },
     );
   } else {
     add(
-      'store-insight',
+      'finding',
       'hero',
-      'Latest month',
+      'The finding',
       `WITH months AS (
   SELECT SUM(revenue) FILTER (WHERE order_date >= DATE '2024-12-01') AS revenue,
-    SUM(revenue) FILTER (WHERE order_date >= DATE '2024-11-01'
-      AND order_date < DATE '2024-12-01') AS previous
+    SUM(revenue) FILTER (WHERE order_date >= DATE '2024-11-01' AND order_date < DATE '2024-12-01') AS previous
   FROM orders
 )
-SELECT revenue, previous,
-  CASE WHEN revenue >= previous THEN 'up' ELSE 'down' END AS direction FROM months`,
-      ['revenue', 'previous', 'direction'],
-      ['number', 'number', 'text'],
-      [[147600, 130800, 'up']],
+SELECT revenue, printf('%.1f%%', 100.0 * ABS(revenue / previous - 1)) AS change,
+  CASE WHEN revenue >= previous THEN 'up' ELSE 'down' END AS direction,
+  'Online' AS best_channel, '55%' AS best_share, 'North' AS short_region
+FROM months`,
+      ['revenue', 'change', 'direction', 'best_channel', 'best_share', 'short_region'],
+      ['number', 'text', 'text', 'text', 'text', 'text'],
+      [[147600, '13.5%', 'up', 'Online', '55%', 'North']],
       {
-        subtitle: 'December versus November · 2024',
-        compare: 'previous',
-        size: 'lg',
-        headline: 'December revenue is {direction}',
-        body: '{revenue} this month, compared with {previous} in November.',
+        headline: 'December revenue was {revenue}, {change} {direction} on November.',
+        body: '{best_channel} brought in {best_share} of the month, and {short_region} fell furthest short of its annual plan.',
       },
+    );
+    add(
+      'december-revenue',
+      'kpi',
+      'December revenue',
+      `SELECT SUM(revenue) FILTER (WHERE order_date >= DATE '2024-12-01') AS revenue,
+  SUM(revenue) FILTER (WHERE order_date >= DATE '2024-11-01' AND order_date < DATE '2024-12-01') AS previous
+FROM orders`,
+      ['revenue', 'previous'],
+      ['number', 'number'],
+      [[147600, 130000]],
+      { subtitle: 'vs November', compare: 'previous' },
+      { sql: monthly('SUM(revenue)', 'revenue'), rows: byMonth(monthlyRevenue) },
     );
     add(
       'december-orders',
       'kpi',
       'December orders',
       `SELECT COUNT(*) FILTER (WHERE order_date >= DATE '2024-12-01') AS orders,
-  COUNT(*) FILTER (WHERE order_date >= DATE '2024-11-01'
-    AND order_date < DATE '2024-12-01') AS previous FROM orders`,
+  COUNT(*) FILTER (WHERE order_date >= DATE '2024-11-01' AND order_date < DATE '2024-12-01') AS previous
+FROM orders`,
       ['orders', 'previous'],
       ['number', 'number'],
-      [[1330, 1324]],
-      { subtitle: 'December versus November · 2024', format: 'integer', currency: null, compare: 'previous' },
+      [[1330, 1310]],
+      { subtitle: 'vs November', compare: 'previous', format: 'integer', currency: null },
+      { sql: monthly('COUNT(*)', 'orders'), rows: byMonth(monthlyOrders) },
     );
     add(
-      'order-trend',
-      'area',
-      'Orders through the year',
-      `SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month, COUNT(*) AS orders
-FROM orders GROUP BY 1 ORDER BY month`,
-      ['month', 'orders'],
-      ['date', 'number'],
-      monthlyOrders.map((value, i) => [month(i), value]),
-      { format: 'integer', currency: null, highlight: 'last', size: 'lg' },
+      'online-share',
+      'kpi',
+      'Online share',
+      `SELECT SUM(revenue) FILTER (WHERE channel = 'Online' AND order_date >= DATE '2024-12-01')
+    / SUM(revenue) FILTER (WHERE order_date >= DATE '2024-12-01') AS online_share, 0.54 AS previous
+FROM orders`,
+      ['online_share', 'previous'],
+      ['number', 'number'],
+      [[0.55, 0.54]],
+      { subtitle: 'vs November', compare: 'previous', format: 'percent', currency: null },
+      {
+        sql: monthly(`SUM(revenue) FILTER (WHERE channel = 'Online') / SUM(revenue)`, 'online_share'),
+        rows: byMonth(channelShares.map(([online]) => online)),
+      },
     );
     add(
-      'channel-mix',
-      'stacked_bar',
-      'Category and channel',
-      `SELECT category, SUM(revenue) AS revenue, channel
-FROM orders GROUP BY category, channel ORDER BY category, channel`,
-      ['category', 'revenue', 'channel'],
-      ['text', 'number', 'text'],
+      'annual-revenue',
+      'kpi',
+      'Revenue for the year',
+      'SELECT SUM(revenue) AS revenue, (SELECT SUM(revenue_target) FROM targets) AS goal FROM orders',
+      ['revenue', 'goal'],
+      ['number', 'number'],
+      [[1248600, 1300000]],
+      { subtitle: 'against plan', target: 'goal' },
+    );
+    add(
+      'revenue-by-channel',
+      'line',
+      'Monthly revenue by channel',
+      channelSql('2, 1'),
+      ['month', 'channel', 'revenue'],
+      ['date', 'text', 'number'],
+      [...channelRows].sort((a, b) => String(a[1]).localeCompare(String(b[1])) || String(a[0]).localeCompare(String(b[0]))),
+      { subtitle: 'Monthly, 2024', series: 'channel', y: ['revenue'], size: 'full' },
+    );
+    add(
+      'december-by-channel',
+      'donut',
+      'December revenue by channel',
+      `SELECT channel, SUM(revenue) AS revenue FROM orders
+WHERE order_date >= DATE '2024-12-01' GROUP BY channel ORDER BY revenue DESC`,
+      ['channel', 'revenue'],
+      ['text', 'number'],
       [
-        ['Furniture', 195000, 'Online'],
-        ['Furniture', 98000, 'Retail'],
-        ['Furniture', 45000, 'Wholesale'],
-        ['Lifestyle', 93702, 'Online'],
-        ['Lifestyle', 45580, 'Retail'],
-        ['Lifestyle', 14318, 'Wholesale'],
-        ['Office', 145000, 'Online'],
-        ['Office', 82000, 'Retail'],
-        ['Office', 32000, 'Wholesale'],
-        ['Technology', 278000, 'Online'],
-        ['Technology', 149000, 'Retail'],
-        ['Technology', 71000, 'Wholesale'],
+        ['Online', 81180],
+        ['Retail', 47232],
+        ['Wholesale', 19188],
       ],
-      { series: 'channel', size: 'lg' },
+      { subtitle: 'December 2024', size: 'sm' },
     );
     add(
-      'store-regions',
+      'revenue-by-category',
       'bar',
-      'Markets against plan',
+      'Revenue by category',
+      'SELECT category, SUM(revenue) AS revenue FROM orders GROUP BY category ORDER BY revenue DESC',
+      ['category', 'revenue'],
+      ['text', 'number'],
+      [
+        ['Technology', 498000],
+        ['Furniture', 338000],
+        ['Office', 259000],
+        ['Lifestyle', 153600],
+      ],
+      { subtitle: 'Full year, 2024', highlight: 'max' },
+    );
+    add(
+      'regions-against-plan',
+      'breakdown',
+      'Regions against plan',
       regionSql,
       ['region', 'revenue', 'goal'],
       ['text', 'number', 'number'],
       regionRows,
-      { target: 'goal', highlight: 'max' },
+      { subtitle: 'Revenue and plan, 2024', target: 'goal', size: 'sm' },
     );
   }
 
-  const titles: Record<Theme, string> = {
-    lime: 'Revenue and growth',
-    paper: 'Operations',
-    midnight: 'Store performance',
+  const titles: Record<DemoKind, string> = {
+    revenue: 'Revenue and growth',
+    operations: 'Operations',
+    store: 'Store performance',
   };
-  const summaries: Record<Theme, string> = {
-    lime: 'Follow revenue growth and see how each region is progressing against plan.',
-    paper: 'Understand order activity, customer relationships and the mix of work across regions.',
-    midnight: 'Monitor store momentum and explore performance across channels and markets.',
+  const summaries: Record<DemoKind, string> = {
+    revenue: 'Revenue for 2024 against plan, with the regional and channel mix and the best-selling products.',
+    operations: 'Order activity through the week and the year, how large orders are and who orders most.',
+    store: 'Revenue and plan by channel, category and region, with a closer look at December.',
+  };
+  const followups: Record<DemoKind, string[]> = {
+    revenue: [
+      'Which region missed its plan by most?',
+      'Break revenue down by channel and month',
+      'Show the ten best-selling products',
+    ],
+    operations: [
+      'Which weekday has the fewest orders?',
+      'How many customers ordered more than once?',
+      'What share of orders are wholesale?',
+    ],
+    store: [
+      'Which category grew most in December?',
+      'How does online share differ by region?',
+      'Which month had the widest gap to plan?',
+    ],
   };
   const now = Date.now();
   return {
@@ -595,11 +772,9 @@ FROM orders GROUP BY category, channel ORDER BY category, channel`,
       question,
       history: [],
       provider: settings.provider ?? 'codex',
-      created_ms: now - 120000,
-      updated_ms: now - 120000,
-      spec: { title: titles[theme], summary: summaries[theme], theme, widgets, followups: [
-        'Which region has the most revenue?', 'How does revenue compare with targets?', 'Which channels drive sales?',
-      ] },
+      created_ms: now - 240000,
+      updated_ms: now - 240000,
+      spec: { title: titles[kind], summary: summaries[kind], widgets, followups: followups[kind] },
       versions: [],
     },
     data,
@@ -610,24 +785,21 @@ FROM orders GROUP BY category, channel ORDER BY category, channel`,
 }
 
 const saved = new Map<string, DashboardView>([
-  ['revenue-and-growth', demoDashboard('lime', 'revenue-and-growth', 'Show revenue, growth and targets')],
-  ['operations', demoDashboard('paper', 'operations', 'Give me an operations overview')],
-  [
-    'store-performance',
-    demoDashboard('midnight', 'store-performance', 'Show store performance in dark mode'),
-  ],
+  ['revenue-and-growth', demoDashboard('revenue', 'revenue-and-growth', 'Show revenue, growth and targets')],
+  ['operations', demoDashboard('operations', 'operations', 'Give me an operations overview')],
+  ['store-performance', demoDashboard('store', 'store-performance', 'Show store performance in dark mode')],
 ]);
 
-function themeFor(question: string): Theme {
+function kindFor(question: string): DemoKind {
   if (
     /\b(revenue|growth|sales|money|spend(?:ing)?|costs?|budgets?|payments?|finance|financial|profit|income|cash|targets?|usd|dollars?)\b/i.test(
       question,
     )
   ) {
-    return 'lime';
+    return 'revenue';
   }
-  if (/\b(dark|live|store)\b/i.test(question)) return 'midnight';
-  return 'paper';
+  if (/\b(dark|live|store)\b/i.test(question)) return 'store';
+  return 'operations';
 }
 
 export async function mockCommand(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
@@ -773,7 +945,7 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
       const question = String(args.question ?? 'Give me an overview');
       const view = base
         ? structuredClone(base)
-        : demoDashboard(themeFor(question), crypto.randomUUID(), question);
+        : demoDashboard(kindFor(question), crypto.randomUUID(), question);
       for (const message of [
         'Understanding orders, customers and targets…',
         `Asking ${settings.provider === 'claude' ? 'Claude' : 'ChatGPT'} to design your dashboard…`,
