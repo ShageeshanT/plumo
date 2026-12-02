@@ -1,0 +1,45 @@
+/* Spaced like the sample's bar list, with hairlines between the rows. */
+.list {
+  margin: 0;
+  padding: 8px 16px 10px;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+}
+
+.item + .item {
+  border-top: 1px solid var(--border);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.label {
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  margin-top: 1px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  flex: none;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  padding: 6px 16px 16px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}

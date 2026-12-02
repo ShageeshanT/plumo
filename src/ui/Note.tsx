@@ -20,7 +20,11 @@ export interface NoteProps extends Omit<ComponentPropsWithRef<'div'>, 'children'
  */
 export function Note({ tone = 'neutral', action, className, children, ...rest }: NoteProps) {
   return (
-    <div role={tone === 'error' ? 'alert' : undefined} {...rest} className={cx(styles.note, styles[tone], action && styles.withAction, className)}>
+    <div
+      role={tone === 'error' ? 'alert' : undefined}
+      {...rest}
+      className={cx(styles.note, styles[tone], action && styles.withAction, className)}
+    >
       <div className={styles.text}>{children}</div>
       {action && (
         <Button size="sm" onClick={action.run}>

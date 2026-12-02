@@ -1,0 +1,9 @@
+.location {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.path {
+  overflow-wrap: anywhere;
+}

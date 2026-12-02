@@ -1,0 +1,103 @@
+/* The sample's table: 12px --ink-3 header, hairline rows, numbers at the right. */
+.scroll {
+  --table-bg: var(--bg);
+  min-width: 0;
+  overflow: auto;
+}
+
+.raised {
+  --table-bg: var(--raised);
+}
+
+/* Dialogs pad their text 20px from the edge; the table's outer columns follow. */
+.wide .table th:first-child,
+.wide .table td:first-child {
+  padding-left: 20px;
+}
+
+.wide .table th:last-child,
+.wide .table td:last-child {
+  padding-right: 20px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.table th,
+.table td {
+  padding: 9px 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* Separate borders travel with the sticky header, so the rule under it stays put. */
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--border);
+  background: var(--table-bg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.table td {
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid var(--border);
+}
+
+.table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.table tbody tr:hover {
+  background: var(--fill);
+}
+
+.table .right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+.pos {
+  color: var(--pos);
+  font-weight: 500;
+}
+
+.neg {
+  color: var(--neg);
+  font-weight: 500;
+}
+
+.empty,
+.truncated {
+  margin: 0;
+  padding: 10px 16px 12px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.truncated {
+  border-top: 1px solid var(--border);
+}
+
+@media print {
+  .scroll {
+    max-height: none !important;
+    overflow: visible;
+  }
+
+  .table th {
+    position: static;
+  }
+}

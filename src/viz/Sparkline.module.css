@@ -1,0 +1,18 @@
+.spark {
+  display: block;
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke: var(--quiet-line);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dot {
+  fill: var(--series-1);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}

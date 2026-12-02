@@ -1,0 +1,39 @@
+.page {
+  max-width: 720px;
+  padding: 32px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.group {
+  margin-top: 28px;
+}
+
+.heading {
+  margin-bottom: 10px;
+  font-size: var(--text);
+  font-weight: 600;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.log {
+  margin-top: 28px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}

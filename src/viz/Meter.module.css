@@ -1,0 +1,16 @@
+.meter {
+  width: 84px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--series-1-track);
+  overflow: hidden;
+}
+
+.block {
+  width: 100%;
+}
+
+.fill {
+  height: 100%;
+  background: var(--series-1);
+}

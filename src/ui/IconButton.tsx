@@ -40,7 +40,13 @@ export function IconButton({
       {...rest}
       aria-busy={loading || undefined}
       data-loading={loading || undefined}
-      className={cx(styles.button, styles.square, styles[variant], size === 'xs' ? styles.xs : styles[size], className)}
+      className={cx(
+        styles.button,
+        styles.square,
+        styles[variant],
+        size === 'xs' ? styles.xs : styles[size],
+        className,
+      )}
       onClick={loading ? undefined : onClick}
     >
       {loading ? <Spinner /> : renderIcon(icon)}

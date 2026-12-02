@@ -53,7 +53,9 @@ export function Dialog({
   const heading = (
     <>
       <RDialog.Title className={styles.title}>{title}</RDialog.Title>
-      {description != null && <RDialog.Description className={styles.description}>{description}</RDialog.Description>}
+      {description != null && (
+        <RDialog.Description className={styles.description}>{description}</RDialog.Description>
+      )}
     </>
   );
   return (
@@ -65,7 +67,11 @@ export function Dialog({
             onCloseAutoFocus={returnFocus}
             className={cx(styles.content, styles[size], className)}
           >
-            {hideHeader ? <VisuallyHidden.Root>{heading}</VisuallyHidden.Root> : <header className={styles.header}>{heading}</header>}
+            {hideHeader ? (
+              <VisuallyHidden.Root>{heading}</VisuallyHidden.Root>
+            ) : (
+              <header className={styles.header}>{heading}</header>
+            )}
             <div
               className={cx(
                 styles.body,
@@ -80,7 +86,13 @@ export function Dialog({
             {/* Last in the DOM so focus starts in the body; drawn at the top right. */}
             {!hideHeader && (
               <RDialog.Close asChild>
-                <IconButton icon={IconX} aria-label="Close" size="sm" tooltip={false} className={styles.close} />
+                <IconButton
+                  icon={IconX}
+                  aria-label="Close"
+                  size="sm"
+                  tooltip={false}
+                  className={styles.close}
+                />
               </RDialog.Close>
             )}
           </RDialog.Content>

@@ -130,9 +130,23 @@ function LineChart({ className }: { className: string }) {
   const y = (v: number) => 200 - ((v - 60) / 100) * 200;
   const path = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v)}`).join('');
   return (
-    <svg className={className} viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="Monthly revenue against plan">
+    <svg
+      className={className}
+      viewBox="0 0 600 200"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="Monthly revenue against plan"
+    >
       {[60, 80, 100, 120, 140, 160].map((t) => (
-        <line key={t} x1="0" x2="600" y1={y(t)} y2={y(t)} vectorEffect="non-scaling-stroke" className={t === 60 ? styles.baseLine : styles.gridLine} />
+        <line
+          key={t}
+          x1="0"
+          x2="600"
+          y1={y(t)}
+          y2={y(t)}
+          vectorEffect="non-scaling-stroke"
+          className={t === 60 ? styles.baseLine : styles.gridLine}
+        />
       ))}
       <path d={path(PLAN)} vectorEffect="non-scaling-stroke" className={styles.planLine} />
       <path d={path(REVENUE)} vectorEffect="non-scaling-stroke" className={styles.revLine} />
@@ -271,7 +285,15 @@ function Gallery() {
         Full screen
       </MenuItem>
       <MenuSeparator />
-      <MenuItem icon={IconTrash} danger onSelect={() => toast('Removed “Revenue against plan”', { action: { label: 'Undo', run: () => toast('Restored “Revenue against plan”') } })}>
+      <MenuItem
+        icon={IconTrash}
+        danger
+        onSelect={() =>
+          toast('Removed “Revenue against plan”', {
+            action: { label: 'Undo', run: () => toast('Restored “Revenue against plan”') },
+          })
+        }
+      >
         Remove
       </MenuItem>
     </Menu>
@@ -304,7 +326,11 @@ function Gallery() {
               Archive (moved or deleted)
             </MenuItem>
             <MenuSeparator />
-            <MenuItem icon={IconFolderOpen} shortcut="Ctrl O" onSelect={() => toast('The folder picker opens here')}>
+            <MenuItem
+              icon={IconFolderOpen}
+              shortcut="Ctrl O"
+              onSelect={() => toast('The folder picker opens here')}
+            >
               Open another folder…
             </MenuItem>
             <MenuSeparator />
@@ -320,7 +346,14 @@ function Gallery() {
             Search
           </Row>
           <SectionLabel
-            action={<IconButton icon={IconPlus} size="xs" aria-label="New dashboard" onClick={() => toast('Ask a question to build a dashboard')} />}
+            action={
+              <IconButton
+                icon={IconPlus}
+                size="xs"
+                aria-label="New dashboard"
+                onClick={() => toast('Ask a question to build a dashboard')}
+              />
+            }
           >
             Dashboards
           </SectionLabel>
@@ -329,16 +362,33 @@ function Gallery() {
               key={dashboard.id}
               active={dashboard.id === activeId}
               onClick={() => setActiveId(dashboard.id)}
-              trailing={dashboard.pinned ? <IconPin size={14} stroke={1.6} role="img" aria-label="Pinned" /> : undefined}
+              trailing={
+                dashboard.pinned ? (
+                  <IconPin size={14} stroke={1.6} role="img" aria-label="Pinned" />
+                ) : undefined
+              }
               actions={
-                <Menu trigger={<IconButton icon={IconDots} size="xs" aria-label={`Options for ${dashboard.title}`} tooltip="Options" />} align="start">
+                <Menu
+                  trigger={
+                    <IconButton
+                      icon={IconDots}
+                      size="xs"
+                      aria-label={`Options for ${dashboard.title}`}
+                      tooltip="Options"
+                    />
+                  }
+                  align="start"
+                >
                   <MenuItem icon={IconPencil} onSelect={() => toast('Rename edits the row in place')}>
                     Rename
                   </MenuItem>
                   <MenuItem icon={IconCopy} onSelect={() => toast(`Duplicated “${dashboard.title}”`)}>
                     Duplicate
                   </MenuItem>
-                  <MenuItem icon={dashboard.pinned ? IconPinnedOff : IconPin} onSelect={() => togglePin(dashboard.id)}>
+                  <MenuItem
+                    icon={dashboard.pinned ? IconPinnedOff : IconPin}
+                    onSelect={() => togglePin(dashboard.id)}
+                  >
                     {dashboard.pinned ? 'Unpin' : 'Pin'}
                   </MenuItem>
                   <MenuSeparator />
@@ -351,12 +401,21 @@ function Gallery() {
               {dashboard.title}
             </Row>
           ))}
-          <SectionLabel count={TABLES.length} open={tablesOpen} onOpenChange={setTablesOpen} controls="gallery-tables">
+          <SectionLabel
+            count={TABLES.length}
+            open={tablesOpen}
+            onOpenChange={setTablesOpen}
+            controls="gallery-tables"
+          >
             Tables
           </SectionLabel>
           <div id="gallery-tables" hidden={!tablesOpen}>
             {TABLES.map((table) => (
-              <Row key={table.name} trailing={table.rows.toLocaleString('en-US')} onClick={() => openTable(table)}>
+              <Row
+                key={table.name}
+                trailing={table.rows.toLocaleString('en-US')}
+                onClick={() => openTable(table)}
+              >
                 {table.name}
               </Row>
             ))}
@@ -367,8 +426,8 @@ function Gallery() {
         <div className={styles.thread}>
           <div className={styles.ask}>Show revenue, growth and targets</div>
           <p className={styles.answer}>
-            Built from 3 tables. Revenue finished <strong>4% under plan</strong>, with the widest gaps in January and
-            December.
+            Built from 3 tables. Revenue finished <strong>4% under plan</strong>, with the widest gaps in
+            January and December.
           </p>
           <div className={styles.meta}>6 charts · 3.2 s · ChatGPT</div>
           <div className={styles.undo}>
@@ -376,7 +435,11 @@ function Gallery() {
           </div>
           <div className={styles.follow}>
             <p>Ask next</p>
-            {['Which region missed its plan by most?', 'Break revenue down by channel and month', 'Show the ten best-selling products'].map((q) => (
+            {[
+              'Which region missed its plan by most?',
+              'Break revenue down by channel and month',
+              'Show the ten best-selling products',
+            ].map((q) => (
               <Row key={q} wrap className={styles.followRow} onClick={() => toast(`Asked: ${q}`)}>
                 {q}
               </Row>
@@ -403,7 +466,14 @@ function Gallery() {
           />
           <div className={styles.bar}>
             <TextButton onClick={() => setDialog('settings')}>ChatGPT</TextButton>
-            <IconButton icon={IconArrowUp} variant="solid" size="sm" aria-label="Send" disabled={!draft.trim()} onClick={send} />
+            <IconButton
+              icon={IconArrowUp}
+              variant="solid"
+              size="sm"
+              aria-label="Send"
+              disabled={!draft.trim()}
+              onClick={send}
+            />
           </div>
         </div>
       </aside>
@@ -424,20 +494,27 @@ function Gallery() {
                 <MenuItem icon={IconFileTypePdf} onSelect={() => toast('The print dialog opens here')}>
                   PDF
                 </MenuItem>
-                <MenuItem icon={IconFileTypeHtml} onSelect={() => toast('Saved revenue-and-growth.html to Downloads')}>
+                <MenuItem
+                  icon={IconFileTypeHtml}
+                  onSelect={() => toast('Saved revenue-and-growth.html to Downloads')}
+                >
                   HTML file
                 </MenuItem>
               </Menu>
               <Menu trigger={<IconButton icon={IconDots} variant="default" aria-label="More" />} align="end">
-                <MenuItem icon={IconArrowBackUp} shortcut="Ctrl Z" onSelect={() => toast('Undid the last change')}>
+                <MenuItem
+                  icon={IconArrowBackUp}
+                  shortcut="Ctrl Z"
+                  onSelect={() => toast('Undid the last change')}
+                >
                   Undo
                 </MenuItem>
               </Menu>
             </div>
           </div>
           <p className={styles.finding}>
-            Revenue reached <strong>$1.25M</strong> in 2024, 96% of the $1.30M plan. Three months beat plan: May, July and
-            September.
+            Revenue reached <strong>$1.25M</strong> in 2024, 96% of the $1.30M plan. Three months beat plan:
+            May, July and September.
           </p>
 
           <div className={styles.stack}>
@@ -546,7 +623,9 @@ function Gallery() {
                 >
                   Save the key
                 </Button>
-                <span className={styles.caption}>Loading keeps the width: the spinner takes the icon’s place, or covers the label.</span>
+                <span className={styles.caption}>
+                  Loading keeps the width: the spinner takes the icon’s place, or covers the label.
+                </span>
               </div>
               <div className={styles.demo}>
                 <IconButton icon={IconRefresh} variant="default" aria-label="Refresh" />
@@ -558,7 +637,8 @@ function Gallery() {
               </div>
               <div className={styles.demo}>
                 <span className={styles.inline}>
-                  Updated the dashboard. <TextButton onClick={() => toast('Undid the last change')}>Undo</TextButton>
+                  Updated the dashboard.{' '}
+                  <TextButton onClick={() => toast('Undid the last change')}>Undo</TextButton>
                 </span>
                 <span className={styles.inline}>
                   Search <Kbd>Ctrl K</Kbd>
@@ -589,7 +669,13 @@ function Gallery() {
                   <label className={styles.fieldLabel} htmlFor="gallery-key">
                     Claude API key
                   </label>
-                  <TextField id="gallery-key" type="password" defaultValue="not-a-real-key" invalid aria-describedby="gallery-key-error" />
+                  <TextField
+                    id="gallery-key"
+                    type="password"
+                    defaultValue="not-a-real-key"
+                    invalid
+                    aria-describedby="gallery-key-error"
+                  />
                   <span id="gallery-key-error" className={styles.fieldError}>
                     Anthropic refused this key. Check it and save again.
                   </span>
@@ -602,11 +688,20 @@ function Gallery() {
                 </div>
                 <label className={styles.field}>
                   <span className={styles.fieldLabel}>Question (grows as you type)</span>
-                  <TextArea autoGrow placeholder="Ask about your data" value={question} onChange={(event) => setQuestion(event.target.value)} />
+                  <TextArea
+                    autoGrow
+                    placeholder="Ask about your data"
+                    value={question}
+                    onChange={(event) => setQuestion(event.target.value)}
+                  />
                 </label>
                 <label className={styles.field}>
                   <span className={styles.fieldLabel}>SQL</span>
-                  <TextArea mono rows={4} defaultValue={'SELECT region, sum(revenue)\nFROM orders\nGROUP BY 1'} />
+                  <TextArea
+                    mono
+                    rows={4}
+                    defaultValue={'SELECT region, sum(revenue)\nFROM orders\nGROUP BY 1'}
+                  />
                 </label>
                 <div className={styles.setting}>
                   <div>
@@ -617,14 +712,23 @@ function Gallery() {
                 </div>
                 <div className={styles.setting}>
                   <span id="gallery-provider">Use for dashboards</span>
-                  <Segmented aria-labelledby="gallery-provider" size="sm" options={PROVIDERS} value={provider} onValueChange={setProvider} />
+                  <Segmented
+                    aria-labelledby="gallery-provider"
+                    size="sm"
+                    options={PROVIDERS}
+                    value={provider}
+                    onValueChange={setProvider}
+                  />
                 </div>
               </div>
             </Panel>
           </div>
 
           <h2 className={styles.group}>Layers and messages</h2>
-          <p>Menus are in the sidebar and the panel headers above. Escape closes every layer and focus goes back.</p>
+          <p>
+            Menus are in the sidebar and the panel headers above. Escape closes every layer and focus goes
+            back.
+          </p>
           <div className={styles.stack}>
             <div className={styles.cols}>
               <Panel title="Dialogs and drawer">
@@ -645,14 +749,19 @@ function Gallery() {
                   <Button onClick={() => toast('Refreshed 3 tables')}>Plain</Button>
                   <Button
                     onClick={() =>
-                      toast('orders.csv changed on disk', { action: { label: 'Refresh', run: () => toast('Refreshed 3 tables') } })
+                      toast('orders.csv changed on disk', {
+                        action: { label: 'Refresh', run: () => toast('Refreshed 3 tables') },
+                      })
                     }
                   >
                     With action
                   </Button>
                   <Button
                     onClick={() =>
-                      toast('Could not read sales.csv. It is open in another program; close it and refresh.', { tone: 'error' })
+                      toast(
+                        'Could not read sales.csv. It is open in another program; close it and refresh.',
+                        { tone: 'error' },
+                      )
                     }
                   >
                     Error
@@ -682,7 +791,9 @@ function Gallery() {
             <Panel title="Notes">
               <div className={styles.notes}>
                 <Note>Rows that could not be read are left out of every chart.</Note>
-                <Note tone="warn">Skipped 2 files: notes.docx (not a data file) and budget.xlsx (password protected).</Note>
+                <Note tone="warn">
+                  Skipped 2 files: notes.docx (not a data file) and budget.xlsx (password protected).
+                </Note>
                 <Note tone="error" action={{ label: 'Try again', run: () => toast('Asked again') }}>
                   ChatGPT did not answer within 60 seconds.
                 </Note>
@@ -768,7 +879,9 @@ function Gallery() {
             <div className={styles.setting}>
               <div>
                 <label htmlFor="settings-share">Share sample values</label>
-                <div className={styles.hint}>Sends a few example values with column names, for better dashboards.</div>
+                <div className={styles.hint}>
+                  Sends a few example values with column names, for better dashboards.
+                </div>
               </div>
               <Switch id="settings-share" checked={shareSamples} onCheckedChange={setShareSamples} />
             </div>
@@ -796,27 +909,69 @@ function Gallery() {
         }
       >
         <div className={styles.notes}>
-          <TextArea mono autoGrow maxRows={16} aria-label="SQL" value={sql} onChange={(event) => setSql(event.target.value)} />
-          <Note tone="error">Binder error: column “plan” not found in targets. Check the column name and run again.</Note>
+          <TextArea
+            mono
+            autoGrow
+            maxRows={16}
+            aria-label="SQL"
+            value={sql}
+            onChange={(event) => setSql(event.target.value)}
+          />
+          <Note tone="error">
+            Binder error: column “plan” not found in targets. Check the column name and run again.
+          </Note>
         </div>
       </Dialog>
 
-      <Dialog open={dialog === 'data'} onOpenChange={closeDialog} title="Revenue against plan" description="12 rows" size="lg" flush>
+      <Dialog
+        open={dialog === 'data'}
+        onOpenChange={closeDialog}
+        title="Revenue against plan"
+        description="12 rows"
+        size="lg"
+        flush
+      >
         <MonthTable />
       </Dialog>
 
-      <Dialog open={dialog === 'full'} onOpenChange={closeDialog} title="Revenue against plan" description="Monthly, 2024" size="full">
+      <Dialog
+        open={dialog === 'full'}
+        onOpenChange={closeDialog}
+        title="Revenue against plan"
+        description="Monthly, 2024"
+        size="full"
+      >
         <LineChart className={styles.chartFull} />
       </Dialog>
 
-      <Dialog open={dialog === 'palette'} onOpenChange={closeDialog} title="Search" placement="top" hideHeader flush>
+      <Dialog
+        open={dialog === 'palette'}
+        onOpenChange={closeDialog}
+        title="Search"
+        placement="top"
+        hideHeader
+        flush
+      >
         <div className={styles.paletteSearch}>
-          <TextField icon={IconSearch} autoFocus aria-label="Search" placeholder="Search dashboards, tables and actions" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <TextField
+            icon={IconSearch}
+            autoFocus
+            aria-label="Search"
+            placeholder="Search dashboards, tables and actions"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
         </div>
         <div className={styles.paletteList}>
           <div className={styles.paletteGroup}>Dashboards</div>
           {dashboards.map((d) => (
-            <Row key={d.id} onClick={() => { setActiveId(d.id); setDialog(null); }}>
+            <Row
+              key={d.id}
+              onClick={() => {
+                setActiveId(d.id);
+                setDialog(null);
+              }}
+            >
               {d.title}
             </Row>
           ))}
@@ -824,13 +979,25 @@ function Gallery() {
           <Row icon={IconFolderOpen} trailing={<Kbd>Ctrl O</Kbd>} onClick={() => setDialog(null)}>
             Open a folder
           </Row>
-          <Row icon={IconRefresh} onClick={() => { setDialog(null); refresh(); }}>
+          <Row
+            icon={IconRefresh}
+            onClick={() => {
+              setDialog(null);
+              refresh();
+            }}
+          >
             Refresh
           </Row>
           {query.trim() && (
             <>
               <div className={styles.paletteGroup}>Ask</div>
-              <Row icon={IconArrowUp} onClick={() => { setDialog(null); toast(`Asked: ${query.trim()}`); }}>
+              <Row
+                icon={IconArrowUp}
+                onClick={() => {
+                  setDialog(null);
+                  toast(`Asked: ${query.trim()}`);
+                }}
+              >
                 Ask: {query.trim()}
               </Row>
             </>

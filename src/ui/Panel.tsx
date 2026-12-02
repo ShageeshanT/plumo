@@ -16,11 +16,24 @@ export interface PanelProps extends Omit<ComponentPropsWithRef<'section'>, 'titl
 }
 
 /** The bordered dashboard panel: header (title, subtitle, legend, actions) and a body. No shadow. */
-export function Panel({ title, subtitle, legend, actions, flush = false, className, children, ...rest }: PanelProps) {
+export function Panel({
+  title,
+  subtitle,
+  legend,
+  actions,
+  flush = false,
+  className,
+  children,
+  ...rest
+}: PanelProps) {
   const titleId = useId();
   const hasHeader = title != null || subtitle != null || legend != null || actions != null;
   return (
-    <section aria-labelledby={title != null ? titleId : undefined} {...rest} className={cx(styles.panel, className)}>
+    <section
+      aria-labelledby={title != null ? titleId : undefined}
+      {...rest}
+      className={cx(styles.panel, className)}
+    >
       {hasHeader && (
         <header className={styles.header}>
           {(title != null || subtitle != null) && (

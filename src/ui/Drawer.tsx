@@ -50,12 +50,22 @@ export function Drawer({
           >
             <header className={dialog.header}>
               <RDialog.Title className={dialog.title}>{title}</RDialog.Title>
-              {description != null && <RDialog.Description className={dialog.description}>{description}</RDialog.Description>}
+              {description != null && (
+                <RDialog.Description className={dialog.description}>{description}</RDialog.Description>
+              )}
             </header>
-            <div className={cx(dialog.body, flush && dialog.flush, footer == null && !flush && dialog.last)}>{children}</div>
+            <div className={cx(dialog.body, flush && dialog.flush, footer == null && !flush && dialog.last)}>
+              {children}
+            </div>
             {footer != null && <footer className={dialog.footer}>{footer}</footer>}
             <RDialog.Close asChild>
-              <IconButton icon={IconX} aria-label="Close" size="sm" tooltip={false} className={dialog.close} />
+              <IconButton
+                icon={IconX}
+                aria-label="Close"
+                size="sm"
+                tooltip={false}
+                className={dialog.close}
+              />
             </RDialog.Close>
           </RDialog.Content>
         </RDialog.Overlay>

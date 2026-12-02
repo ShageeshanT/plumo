@@ -1,0 +1,123 @@
+.figures {
+  margin-top: 22px;
+}
+
+/* One bordered strip per row of figures, the cells divided by hairlines as in the sample. */
+.strip {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  break-inside: avoid;
+}
+
+.strip + .strip {
+  margin-top: 16px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+}
+
+.cell {
+  position: relative;
+  min-width: 0;
+  padding: 14px 16px 13px;
+}
+
+.cell + .cell {
+  border-left: 1px solid var(--border);
+}
+
+.name {
+  padding-right: 22px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-height: 33px;
+  margin-top: 4px;
+}
+
+.value {
+  flex: none;
+  font-size: var(--text-figure);
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+/* A figure that is a word (a top region, a date) may wrap. */
+.text {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.trend {
+  flex: none;
+  margin-left: auto;
+  padding-bottom: 4px;
+}
+
+/* The meter sits level with the middle of the figure, as in the sample. */
+.meter {
+  padding-bottom: 12px;
+}
+
+.delta {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.up {
+  color: var(--pos);
+  font-weight: 500;
+}
+
+.down {
+  color: var(--neg);
+  font-weight: 500;
+}
+
+.flat {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* The cell's "more" button shows on hover and on keyboard focus; it keeps its place in the tab order. */
+.menu {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  opacity: 0;
+  transition: opacity var(--fast) var(--ease);
+}
+
+.cell:hover .menu,
+.cell:focus-within .menu,
+.menu:has([data-state='open']) {
+  opacity: 1;
+}
+
+/* A narrow page: two figures to a row. */
+@container (max-width: 900px) {
+  .strip:not([data-cols='1']) .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cell:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .cell:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+}

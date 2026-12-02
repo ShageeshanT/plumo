@@ -45,7 +45,12 @@ export function Select<T extends string>({
   ...trigger
 }: SelectProps<T>) {
   return (
-    <RSelect.Root value={value} onValueChange={(next) => onValueChange(next as T)} disabled={disabled} name={name}>
+    <RSelect.Root
+      value={value}
+      onValueChange={(next) => onValueChange(next as T)}
+      disabled={disabled}
+      name={name}
+    >
       <RSelect.Trigger {...trigger} className={cx(styles.trigger, styles[size], className)}>
         <span className={styles.value}>
           <RSelect.Value placeholder={placeholder} />
@@ -55,10 +60,20 @@ export function Select<T extends string>({
         </RSelect.Icon>
       </RSelect.Trigger>
       <RSelect.Portal>
-        <RSelect.Content position="popper" sideOffset={4} collisionPadding={8} className={cx(layer.surface, layer.pop, styles.content)}>
+        <RSelect.Content
+          position="popper"
+          sideOffset={4}
+          collisionPadding={8}
+          className={cx(layer.surface, layer.pop, styles.content)}
+        >
           <RSelect.Viewport>
             {options.map((option) => (
-              <RSelect.Item key={option.value} value={option.value} disabled={option.disabled} className={styles.item}>
+              <RSelect.Item
+                key={option.value}
+                value={option.value}
+                disabled={option.disabled}
+                className={styles.item}
+              >
                 <span className={styles.check}>
                   <RSelect.ItemIndicator>
                     <IconCheck {...iconProps} aria-hidden />

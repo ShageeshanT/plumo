@@ -1,0 +1,91 @@
+.shell {
+  display: grid;
+  grid-template-columns: 296px minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--side);
+  border-right: 1px solid var(--border);
+}
+
+/* A size container: page columns narrow their padding by the room they have, not the window's. */
+.main {
+  min-width: 0;
+  overflow: auto;
+  container-type: inline-size;
+}
+
+.bar,
+.scrim {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* An overlay: a floating layer, so it takes the pop shadow. */
+  .side {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    width: min(296px, calc(100vw - 48px));
+    box-shadow: var(--shadow-pop);
+    opacity: 0;
+    transform: translateX(-8px);
+    visibility: hidden;
+    transition:
+      opacity var(--fast) var(--ease),
+      transform var(--fast) var(--ease),
+      visibility 0s linear var(--fast);
+  }
+
+  .open {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    transition:
+      opacity var(--slow) var(--ease),
+      transform var(--slow) var(--ease);
+  }
+
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: var(--overlay);
+    animation: fadeIn var(--slow) var(--ease);
+  }
+
+  .bar {
+    display: flex;
+    padding: 12px 16px 0;
+  }
+}
+
+@media print {
+  .shell {
+    display: block;
+    height: auto;
+  }
+
+  .main {
+    overflow: visible;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}

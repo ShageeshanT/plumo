@@ -53,7 +53,10 @@ export function Menu({ trigger, children, align = 'start', side = 'bottom', open
   );
 }
 
-export interface MenuItemProps extends Omit<ComponentPropsWithRef<typeof RMenu.Item>, 'asChild' | 'children'> {
+export interface MenuItemProps extends Omit<
+  ComponentPropsWithRef<typeof RMenu.Item>,
+  'asChild' | 'children'
+> {
   /** Leading icon: a Tabler component or an element. */
   icon?: IconLike;
   /** Key hint at the right, as text ("Ctrl Z"). */

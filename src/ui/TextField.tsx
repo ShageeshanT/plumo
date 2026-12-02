@@ -14,7 +14,14 @@ export interface TextFieldProps extends Omit<ComponentPropsWithRef<'input'>, 'si
 }
 
 /** A one-line text input. Fills its container's width; set a width through `className`. */
-export function TextField({ size = 'md', icon, invalid = false, className, type = 'text', ...rest }: TextFieldProps) {
+export function TextField({
+  size = 'md',
+  icon,
+  invalid = false,
+  className,
+  type = 'text',
+  ...rest
+}: TextFieldProps) {
   const hasIcon = icon != null;
   return (
     <div className={cx(styles.wrap, className)}>

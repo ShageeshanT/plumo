@@ -1,0 +1,58 @@
+/* The sample's .legend: 12px --ink-2 names, 14px between entries, keys in the series colour. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+  margin: 0 0 0 auto;
+  padding: 2px 0 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* Entries keep their names and wrap to a second row before any name is cut. */
+.legend li {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: min(180px, 100%);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.key {
+  flex: none;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--key);
+}
+
+.key[data-key='dashed'] {
+  border-top-style: dashed;
+}
+
+.key[data-key='swatch'] {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--key);
+}
+
+.key[data-c='series-1'] { --key: var(--series-1); }
+.key[data-c='series-2'] { --key: var(--series-2); }
+.key[data-c='series-3'] { --key: var(--series-3); }
+.key[data-c='series-4'] { --key: var(--series-4); }
+.key[data-c='series-5'] { --key: var(--series-5); }
+.key[data-c='series-6'] { --key: var(--series-6); }
+.key[data-c='series-7'] { --key: var(--series-7); }
+.key[data-c='series-8'] { --key: var(--series-8); }
+.key[data-c='series-other'] { --key: var(--series-other); }
+.key[data-c='quiet-line'] { --key: var(--quiet-line); }

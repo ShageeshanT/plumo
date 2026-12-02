@@ -1,0 +1,80 @@
+/* The sample's .bars list. */
+.bars {
+  padding: 10px 16px 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding: 7px 0 9px;
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  flex: none;
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.share {
+  flex: none;
+  width: 44px;
+  text-align: right;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.bar {
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 0 3px 3px 0;
+  background: var(--series-1);
+}
+
+.bar[data-soft] {
+  background: var(--series-1-soft);
+}
+
+.meter {
+  margin-top: 6px;
+}
+
+.more {
+  margin: 4px 0 0 -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.more:hover {
+  color: var(--ink);
+  background: var(--fill);
+}
+
+.more:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

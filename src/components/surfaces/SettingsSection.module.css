@@ -1,0 +1,53 @@
+.section {
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+}
+
+.section:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+
+.section:last-child {
+  padding-bottom: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text);
+  font-weight: 600;
+}
+
+.hint {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.content {
+  display: grid;
+  gap: 16px;
+  margin-top: 14px;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fieldText {
+  min-width: 0;
+}
+
+.help {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.control {
+  flex: none;
+  max-width: 55%;
+}

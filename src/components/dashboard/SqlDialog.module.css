@@ -1,0 +1,10 @@
+.sql {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hint {
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}

@@ -21,7 +21,16 @@ export interface SectionLabelProps extends Omit<ComponentPropsWithRef<'div'>, 'c
  * The 11px uppercase sidebar label, the one place uppercase appears. Its text lines
  * up with Row labels when both sit in the same list container (8px side padding).
  */
-export function SectionLabel({ children, count, action, open = false, onOpenChange, controls, className, ...rest }: SectionLabelProps) {
+export function SectionLabel({
+  children,
+  count,
+  action,
+  open = false,
+  onOpenChange,
+  controls,
+  className,
+  ...rest
+}: SectionLabelProps) {
   const text = (
     <>
       <span>{children}</span>
@@ -39,7 +48,12 @@ export function SectionLabel({ children, count, action, open = false, onOpenChan
           onClick={() => onOpenChange(!open)}
         >
           {text}
-          <IconChevronRight size={12} stroke={2} aria-hidden className={cx(styles.chevron, open && styles.open)} />
+          <IconChevronRight
+            size={12}
+            stroke={2}
+            aria-hidden
+            className={cx(styles.chevron, open && styles.open)}
+          />
         </button>
       ) : (
         text

@@ -1,0 +1,11 @@
+/* Text, not a card: the one 15px paragraph on the page. */
+.finding {
+  max-width: 760px;
+  margin-top: 18px;
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+
+.finding strong {
+  font-weight: 600;
+}

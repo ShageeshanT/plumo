@@ -1,0 +1,110 @@
+/*
+ * Global styles for the parts of a chart that ECharts creates itself: the tooltip it
+ * appends to <body>, and the SVG text it draws. Class names are prefixed plumo-.
+ */
+
+.plumo-chart-host text {
+  font-variant-numeric: tabular-nums;
+}
+
+.plumo-tip {
+  min-width: 168px;
+  max-width: 280px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font: var(--text-sm) / 1.45 var(--font);
+  color: var(--ink);
+  white-space: normal;
+  pointer-events: none;
+}
+
+.plumo-tip b {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.plumo-tip-row,
+.plumo-tip-total {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.plumo-tip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plumo-tip-value {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.plumo-tip-total,
+.plumo-tip em {
+  display: flex;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.plumo-tip em {
+  font-style: normal;
+  color: var(--ink-3);
+}
+
+.plumo-tip-key {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--key);
+}
+
+.plumo-tip-key[data-key='dot'] {
+  border-radius: 50%;
+}
+
+.plumo-tip-key[data-key='line'],
+.plumo-tip-key[data-key='dashed'] {
+  width: 12px;
+  height: 0;
+  border-top: 2px solid var(--key);
+  border-radius: 0;
+  background: none;
+}
+
+.plumo-tip-key[data-key='dashed'] {
+  border-top-style: dashed;
+}
+
+.plumo-tip-key[data-c='series-1'] { --key: var(--series-1); }
+.plumo-tip-key[data-c='series-2'] { --key: var(--series-2); }
+.plumo-tip-key[data-c='series-3'] { --key: var(--series-3); }
+.plumo-tip-key[data-c='series-4'] { --key: var(--series-4); }
+.plumo-tip-key[data-c='series-5'] { --key: var(--series-5); }
+.plumo-tip-key[data-c='series-6'] { --key: var(--series-6); }
+.plumo-tip-key[data-c='series-7'] { --key: var(--series-7); }
+.plumo-tip-key[data-c='series-8'] { --key: var(--series-8); }
+.plumo-tip-key[data-c='series-other'] { --key: var(--series-other); }
+.plumo-tip-key[data-c='series-1-soft'] { --key: var(--series-1-soft); }
+.plumo-tip-key[data-c='quiet-line'] { --key: var(--quiet-line); }
+.plumo-tip-key[data-c='seq-1'] { --key: var(--seq-1); }
+.plumo-tip-key[data-c='seq-2'] { --key: var(--seq-2); }
+.plumo-tip-key[data-c='seq-3'] { --key: var(--seq-3); }
+.plumo-tip-key[data-c='seq-4'] { --key: var(--seq-4); }
+.plumo-tip-key[data-c='seq-5'] { --key: var(--seq-5); }
+.plumo-tip-key[data-c='seq-6'] { --key: var(--seq-6); }
+.plumo-tip-key[data-c='seq-empty'] { --key: var(--seq-empty); }

@@ -1,0 +1,83 @@
+/* The sample's .chart: the drawing sits 8px in from the panel's edges. */
+.chart {
+  min-width: 0;
+  padding: 8px 6px 8px 8px;
+}
+
+.canvas {
+  position: relative;
+  min-width: 0;
+}
+
+.host {
+  width: 100%;
+  overflow: hidden;
+}
+
+/* The donut's total, centred in the ring. */
+.center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.total,
+.totalSmall {
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.total {
+  font-size: var(--text-lg);
+  letter-spacing: -0.012em;
+}
+
+.totalSmall {
+  font-size: var(--text);
+}
+
+.totalLabel {
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+
+/* The heatmap's key, under the plot at the right. */
+.ramp {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ramp span:first-child {
+  margin-right: 4px;
+}
+
+.ramp span:last-child {
+  margin-left: 4px;
+}
+
+.ramp i {
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.ramp i[data-c='seq-1'] { background: var(--seq-1); }
+.ramp i[data-c='seq-2'] { background: var(--seq-2); }
+.ramp i[data-c='seq-3'] { background: var(--seq-3); }
+.ramp i[data-c='seq-4'] { background: var(--seq-4); }
+.ramp i[data-c='seq-5'] { background: var(--seq-5); }
+.ramp i[data-c='seq-6'] { background: var(--seq-6); }

@@ -1,0 +1,24 @@
+/* A sidebar section: its label stays at the top of the list while its rows scroll under it. */
+.group {
+  position: relative;
+}
+
+/* A row scrolled into view lands below the label, not under it. */
+.group [data-dashboard] {
+  scroll-margin-top: 44px;
+}
+
+/*
+ * The sample's section label takes 42.6px (14px above, a 24.6px box, 4px below) where the
+ * kit's takes 38px; these paddings put the label text and the first row under it where the
+ * sample has them. (The element qualifier outranks the kit's own class whatever order the
+ * stylesheets load in.)
+ */
+div.label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 16px;
+  padding-bottom: 6px;
+  background: var(--side);
+}

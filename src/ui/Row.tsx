@@ -24,10 +24,28 @@ export interface RowProps extends ComponentPropsWithRef<'button'> {
  * A sidebar or list row (6px 8px padding, 6px radius, hover --fill). It fills its
  * container: put rows in a list with 8px side padding, as the sidebar does.
  */
-export function Row({ icon, trailing, actions, active = false, wrap = false, className, type = 'button', children, ...rest }: RowProps) {
+export function Row({
+  icon,
+  trailing,
+  actions,
+  active = false,
+  wrap = false,
+  className,
+  type = 'button',
+  children,
+  ...rest
+}: RowProps) {
   const hasActions = actions != null;
   return (
-    <div className={cx(styles.row, active && styles.active, wrap && styles.wrap, hasActions && styles.hasActions, className)}>
+    <div
+      className={cx(
+        styles.row,
+        active && styles.active,
+        wrap && styles.wrap,
+        hasActions && styles.hasActions,
+        className,
+      )}
+    >
       <button type={type} aria-current={active || undefined} {...rest} className={styles.main}>
         {icon != null && <span className={styles.icon}>{renderIcon(icon)}</span>}
         <span className={styles.label}>{children}</span>

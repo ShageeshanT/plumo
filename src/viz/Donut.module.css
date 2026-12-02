@@ -1,0 +1,72 @@
+.donut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 12px 16px 16px;
+}
+
+.ring {
+  flex: none;
+  width: 140px;
+}
+
+/* Beside the ring while there is room, under it in a narrow panel. */
+.list {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.item + .item {
+  border-top: 1px solid var(--border);
+}
+
+.key {
+  flex: none;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.value {
+  flex: none;
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.share {
+  flex: none;
+  width: 44px;
+  text-align: right;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.key[data-c='series-1'] { background: var(--series-1); }
+.key[data-c='series-2'] { background: var(--series-2); }
+.key[data-c='series-3'] { background: var(--series-3); }
+.key[data-c='series-4'] { background: var(--series-4); }
+.key[data-c='series-5'] { background: var(--series-5); }
+.key[data-c='series-6'] { background: var(--series-6); }
+.key[data-c='series-7'] { background: var(--series-7); }
+.key[data-c='series-8'] { background: var(--series-8); }
+.key[data-c='series-other'] { background: var(--series-other); }

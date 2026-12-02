@@ -45,7 +45,12 @@ export function Segmented<T extends string>({
       className={cx(styles.root, styles[size], className)}
     >
       {options.map((option) => (
-        <RadioGroup.Item key={option.value} value={option.value} disabled={option.disabled} className={styles.item}>
+        <RadioGroup.Item
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+          className={styles.item}
+        >
           {option.label}
         </RadioGroup.Item>
       ))}

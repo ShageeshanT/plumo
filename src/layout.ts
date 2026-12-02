@@ -1,84 +1,64 @@
-import type { Widget } from './types';
+import type { Widget, WidgetSize } from './types';
 
-const BASE_SPAN: Record<Widget['size'], number> = { sm: 3, md: 6, lg: 8, full: 12 };
-const STACK_MAX = 3;
-
-/** One grid cell: a widget, or a column of KPI widgets stacked beside a taller one. */
-export type Cell =
-  { kind: 'card'; index: number; span: number } | { kind: 'stack'; indexes: number[]; span: number };
+/** Columns each size takes on the dashboard's 12-column grid. */
+const SPAN: Record<WidgetSize, number> = { sm: 4, md: 6, lg: 8, full: 12 };
 
 /**
- * Lays widgets out in rows of 12 columns, in order, so every row is full.
- *
- * Small KPI cards never sit alone beside a tall chart: they stack into one
- * column next to it (up to three high), the way finance dashboards pair a
- * hero card with a column of figures. Columns a row leaves empty are shared
- * out among its cells, starting from the last.
+ * The narrowest each size may become so that a row with room left can take one
+ * more panel: a half and a third with a third after them become three thirds,
+ * instead of leaving the last third alone on a row of its own.
  */
-export function layoutCells(widgets: Widget[]): Cell[] {
-  const isKpi = (i: number) => widgets[i].type === 'kpi';
-  const used = (row: Cell[]) => row.reduce((sum, cell) => sum + cell.span, 0);
-  const hasTall = (row: Cell[]) => row.some((cell) => cell.kind === 'card' && !isKpi(cell.index));
-  const looseKpi = (cell: Cell) => cell.kind === 'card' && isKpi(cell.index);
+const MIN_SPAN: Record<WidgetSize, number> = { sm: 4, md: 4, lg: 6, full: 12 };
 
-  const rows: Cell[][] = [];
-  let row: Cell[] = [];
+/** One panel on the grid. */
+export interface LayoutCell {
+  widget: Widget;
+  /** Columns out of 12. */
+  span: number;
+}
 
-  widgets.forEach((widget, i) => {
-    const span = BASE_SPAN[widget.size] ?? 6;
-    const kpi = widget.type === 'kpi';
+/** Key figures and the finding have their own places at the top of the page. */
+export const inGrid = (widget: Widget) => widget.type !== 'kpi' && widget.type !== 'hero';
 
-    if (used(row) + span <= 12) {
-      row.push({ kind: 'card', index: i, span });
-      return;
-    }
+const total = (row: Widget[], spans: Record<WidgetSize, number>) =>
+  row.reduce((sum, widget) => sum + (spans[widget.size] ?? SPAN.md), 0);
 
-    // A KPI that doesn't fit joins the KPIs already beside a tall widget.
-    if (kpi && hasTall(row)) {
-      const stack = row.find(
-        (cell): cell is Extract<Cell, { kind: 'stack' }> =>
-          cell.kind === 'stack' && cell.indexes.length < STACK_MAX,
-      );
-      if (stack) {
-        stack.indexes.push(i);
-        return;
-      }
-      const lone = row.findIndex(looseKpi);
-      if (lone >= 0) {
-        const cell = row[lone] as Extract<Cell, { kind: 'card' }>;
-        row[lone] = { kind: 'stack', indexes: [cell.index, i], span: cell.span };
-        return;
-      }
-    }
+/** Spans for one row that add up to exactly 12. */
+function fit(row: Widget[]): LayoutCell[] {
+  const cells = row.map((widget) => ({ widget, span: SPAN[widget.size] ?? SPAN.md }));
+  const min = (cell: LayoutCell) => MIN_SPAN[cell.widget.size] ?? MIN_SPAN.md;
+  let used = cells.reduce((sum, cell) => sum + cell.span, 0);
+  // Too wide: take a column at a time from the widest panel that can give one.
+  while (used > 12) {
+    const widest = cells
+      .filter((cell) => cell.span > min(cell))
+      .reduce<LayoutCell | null>((best, cell) => (!best || cell.span > best.span ? cell : best), null);
+    if (!widest) break;
+    widest.span--;
+    used--;
+  }
+  // Room left: share it out a column at a time, from the first panel.
+  for (let i = 0; used < 12; i = (i + 1) % cells.length, used++) cells[i].span++;
+  return cells;
+}
 
-    // A tall widget that doesn't fit beside several KPIs gets them stacked into one column.
-    if (!kpi && span > BASE_SPAN.sm) {
-      const loose = row.filter(looseKpi) as Extract<Cell, { kind: 'card' }>[];
-      if (loose.length >= 2 && loose.length <= STACK_MAX) {
-        const stackSpan = Math.max(...loose.map((cell) => cell.span));
-        const others = row.filter((cell) => !looseKpi(cell));
-        if (used(others) + stackSpan + span <= 12) {
-          const at = row.findIndex(looseKpi);
-          const stack: Cell = { kind: 'stack', indexes: loose.map((cell) => cell.index), span: stackSpan };
-          const rebuilt = row
-            .filter((cell, j) => !looseKpi(cell) || j === at)
-            .map((cell) => (looseKpi(cell) ? stack : cell));
-          rebuilt.push({ kind: 'card', index: i, span });
-          row = rebuilt;
-          return;
-        }
-      }
-    }
-
-    rows.push(row);
-    row = [{ kind: 'card', index: i, span }];
-  });
-  if (row.length) rows.push(row);
-
-  for (const r of rows) {
-    for (let left = 12 - used(r), k = 0; left > 0 && r.length; left--, k++) {
-      r[r.length - 1 - (k % r.length)].span += 1;
+/**
+ * Lays the panels out in rows of 12 columns, in order, so that every row is full.
+ * sm is a third, md a half, lg two thirds and full the whole width; a row that
+ * would otherwise end with room to spare narrows its panels to take the next one.
+ */
+export function layoutCells(widgets: Widget[]): LayoutCell[] {
+  const rows: Widget[][] = [];
+  let row: Widget[] = [];
+  for (const widget of widgets.filter(inGrid)) {
+    const next = [...row, widget];
+    const fits = total(next, SPAN) <= 12 || (total(row, SPAN) < 12 && total(next, MIN_SPAN) <= 12);
+    if (fits) row = next;
+    else {
+      rows.push(row);
+      row = [widget];
     }
   }
-  return rows.flat();
+  if (row.length) rows.push(row);
+  return rows.flatMap(fit);
 }

@@ -1,0 +1,82 @@
+/*
+ * The sample's .panel. Drawn here rather than with the kit's Panel because the charts
+ * carry their own padding (the sample puts the drawing 8px under the header), which
+ * the kit's body padding would double.
+ */
+.panel {
+  grid-column: span var(--span, 12);
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  break-inside: avoid;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px 0;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin-top: 1px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.legend {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+
+/* The sample sets the more button 4px after the legend. */
+.legend + .actions {
+  margin-left: 4px;
+}
+
+/* In full screen the legend sits above the drawing, at the right. */
+.fullLegend {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
+/* The table runs edge to edge 8px under the header; its last row meets the panel's rounded corners. */
+.table {
+  margin-top: 8px;
+  border-radius: 0 0 calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px);
+}
+
+/* In full screen the table runs to the dialog's edges, its outer columns lined up with the title. */
+.bleed {
+  margin: 0 -20px;
+}
+
+.error {
+  padding: 10px 16px 16px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 900px) {
+  .panel {
+    grid-column: 1 / -1;
+  }
+}

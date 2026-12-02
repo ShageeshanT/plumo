@@ -1,0 +1,48 @@
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.meta {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Panels sit 16px under the key figures, and 22px under the finding when there are none. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.loose {
+  margin-top: 22px;
+}
+
+.empty {
+  max-width: 560px;
+  margin-top: 22px;
+  color: var(--ink-3);
+}
+
+/* Charts are drawn at the screen's width; on paper they scale down to the column. */
+@media print {
+  .grid :global(svg) {
+    max-width: 100%;
+    height: auto;
+  }
+}

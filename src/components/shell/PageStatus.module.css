@@ -1,0 +1,50 @@
+/* The same column as the dashboard page, so these line up with the screens' titles. */
+.page {
+  max-width: 1128px;
+  margin: 0 auto;
+  padding: 26px 32px 56px;
+}
+
+/* The screen below brings its own top padding. */
+.notice {
+  padding-bottom: 0;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+}
+
+.drop {
+  position: fixed;
+  inset: 8px;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--ink-3);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  font-size: var(--text-md);
+  font-weight: 500;
+  pointer-events: none;
+  animation: fadeIn var(--fast) var(--ease);
+}
+
+/* As the screens' page column does (src/components/dashboard/Page.module.css). */
+@container (max-width: 900px) {
+  .page {
+    padding: 20px 16px 40px;
+  }
+
+  .notice {
+    padding-bottom: 0;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
