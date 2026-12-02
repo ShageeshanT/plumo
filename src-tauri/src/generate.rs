@@ -346,6 +346,94 @@ mod tests {
 
     /// The whole pipeline on samples/retail with a real ChatGPT call through
     /// Codex. Run `cargo run --example make_samples` first, then
+    /// The private AI end to end, as the app runs it: provider pick, engine
+    /// start, the small-model planner, every query, and a follow-up change.
+    /// Needs the engine and model already downloaded; it links them into a
+    /// temporary data folder instead of downloading again. Point it with
+    /// PLUMO_LOCAL_FILES (a folder with engine/ and models/, default the
+    /// llm-bench folder beside the repo) and PLUMO_SAMPLE (a data folder).
+    /// `cargo test --lib live_private_ai -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_private_ai() {
+        use crate::local::{LocalAi, Targets};
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let files = std::env::var("PLUMO_LOCAL_FILES")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| manifest.join("../../llm-bench"));
+        let sample = std::env::var("PLUMO_SAMPLE")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from(r"C:\Users\shage\Desktop\Plumo sample data"));
+        let data = tempfile::tempdir().unwrap();
+        let targets = Targets::default();
+        let root = data.path().join("local");
+        let engine_dir = root.join("engine");
+        let models_dir = root.join("models");
+        std::fs::create_dir_all(&engine_dir).unwrap();
+        std::fs::create_dir_all(&models_dir).unwrap();
+        for entry in std::fs::read_dir(files.join("engine/cpu")).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), engine_dir.join(entry.file_name())).unwrap();
+        }
+        std::fs::write(engine_dir.join(".verified"), &targets.engine.sha256).unwrap();
+        let model = models_dir.join(&targets.model.file);
+        std::fs::hard_link(files.join("models").join(&targets.model.file), &model)
+            .or_else(|_| std::fs::copy(files.join("models").join(&targets.model.file), &model).map(|_| ()))
+            .unwrap();
+        std::fs::write(models_dir.join(format!("{}.verified", targets.model.file)), &targets.model.sha256).unwrap();
+
+        let local = LocalAi::with_targets(data.path(), targets);
+        assert!(local.status().ready, "the copied engine and model should count as installed");
+        let status = crate::providers::status(&local).await;
+        let settings = Settings::default();
+        let provider = crate::providers::pick(settings.provider, settings.external.as_ref(), &status).unwrap().kind;
+        assert_eq!(provider, ProviderKind::Local, "no provider chosen means the private AI");
+
+        let cache = tempfile::tempdir().unwrap();
+        let work = tempfile::tempdir().unwrap();
+        let engine = Engine::open(&sample, cache.path(), &|_| {}).unwrap();
+        let shared: SharedEngine = Arc::new(Mutex::new(Some(engine)));
+        let mut base: Option<DashboardDoc> = None;
+        for question in ["How did 2025 go compared with 2024?", "Add a breakdown by channel"] {
+            let started = Instant::now();
+            let view = build(
+                Job {
+                    engine: &shared,
+                    settings: &settings,
+                    provider,
+                    question,
+                    base: base.clone(),
+                    work_root: work.path(),
+                    external: None,
+                    local: Some(&local),
+                },
+                |m| println!("  progress: {m}"),
+            )
+            .await
+            .unwrap();
+            let ran = view.data.iter().filter(|d| d.error.is_none()).count();
+            println!(
+                "\n{question}\n=> {} | {} widgets, {} ran | {:.1} s | {}",
+                view.doc.spec.title,
+                view.doc.spec.widgets.len(),
+                ran,
+                started.elapsed().as_secs_f64(),
+                view.provider_label
+            );
+            for (w, d) in view.doc.spec.widgets.iter().zip(&view.data) {
+                let first = d.result.as_ref().and_then(|r| r.rows.first()).map(|r| format!("{r:?}")).unwrap_or_default();
+                println!("   - {:?} {} | {}", w.kind, w.title, crate::util::clip(&first, 90));
+            }
+            for note in &view.notes {
+                println!("   note: {note}");
+            }
+            assert_eq!(ran, view.data.len(), "every widget should run");
+            base = Some(view.doc);
+        }
+        local.stop().await;
+        assert!(!local.is_running());
+    }
+
     /// `cargo test -- --ignored live_build --nocapture`.
     #[tokio::test]
     #[ignore]
