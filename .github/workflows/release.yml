@@ -1,0 +1,48 @@
+# Builds the Windows installer and publishes it as a GitHub release.
+# Start a release by pushing a version tag:  git tag v0.1.0 && git push origin v0.1.0
+# install.ps1 downloads the *_x64-setup.exe asset of the latest release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Plumo ${{ github.ref_name }}
+          releaseBody: |
+            Install or update with one line in PowerShell:
+
+            ```powershell
+            irm https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1 | iex
+            ```
+
+            Or download the `x64-setup.exe` below and run it.
+          releaseDraft: false
+          prerelease: false
+          args: --bundles nsis

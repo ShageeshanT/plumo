@@ -1,0 +1,43 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Reference checkouts (not part of the app)
+.ref/
+
+# Local tool state and caches (not part of the app)
+.claude/
+.impeccable/
+.npm-cache/
+
+# Generated demo data (cargo run --example make_samples)
+samples/
+
+# Old artwork no longer used by the app
+app-icon.svg
+brand/panther.png
+brand/app-icon.png
+
+# One-off scripts used to port Berry from the .ref checkout
+scripts/*.cjs

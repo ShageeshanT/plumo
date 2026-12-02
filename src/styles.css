@@ -1,0 +1,171 @@
+/* Layout spacing adapted from Berry layout/MainLayout and dashboard/Default (MIT). */
+@import '@fontsource/roboto/400.css';
+@import '@fontsource/roboto/500.css';
+@import '@fontsource/roboto/600.css';
+@import '@fontsource/roboto/700.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+@import 'simplebar-react/dist/simplebar.min.css';
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 360px;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: #69758650;
+}
+.widget-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+.widget-cell {
+  grid-column: span var(--span);
+  min-width: 0;
+  animation: card-enter 0.4s both;
+  animation-delay: var(--stagger);
+}
+.MuiCard-root::before,
+.MuiCard-root::after {
+  pointer-events: none;
+}
+.apexcharts-series:nth-of-type(4) path:hover {
+  filter: brightness(0.95);
+  transition: all 0.3s ease;
+}
+.drop-overlay {
+  position: fixed;
+  inset: 12px;
+  z-index: 2000;
+  background: #ede7f6ee;
+  border: 3px dashed #673ab7;
+  border-radius: 16px;
+  color: #5e35b1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  pointer-events: none;
+}
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.25s;
+}
+@media (max-width: 1100px) {
+  .widget-cell {
+    grid-column: span 6;
+  }
+}
+@media (max-width: 650px) {
+  .widget-cell {
+    grid-column: span 12;
+  }
+  .app-header {
+    padding: 12px !important;
+    gap: 10px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+@page {
+  size: landscape;
+  margin: 12mm;
+}
+@media print {
+  body,
+  #root {
+    background: white !important;
+    color: #121926 !important;
+  }
+  .no-print,
+  .MuiSnackbar-root,
+  .MuiPopper-root,
+  .MuiDrawer-root,
+  .MuiDialog-root {
+    display: none !important;
+  }
+  .main-content {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: white !important;
+  }
+  .widget-grid {
+    gap: 14px;
+  }
+  .widget-cell {
+    grid-column: span var(--span);
+    break-inside: avoid;
+    animation: none;
+  }
+  .MuiCard-root {
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    border: 1px solid #e3e8ef;
+  }
+  .main-content > .MuiStack-root .MuiTypography-root {
+    color: #121926 !important;
+  }
+  .apexcharts-toolbar,
+  .apexcharts-tooltip {
+    display: none !important;
+  }
+  .MuiTableContainer-root {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .MuiTableCell-root {
+    white-space: normal !important;
+  }
+  button {
+    display: none !important;
+  }
+  canvas {
+    max-width: 100%;
+  }
+}
