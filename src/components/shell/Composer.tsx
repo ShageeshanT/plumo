@@ -10,17 +10,17 @@ interface ComposerProps {
   /** "Ask about your data" with no dashboard open, "Ask for a change" with one. */
   placeholder: string;
   /**
-   * The AI that will answer ("ChatGPT", "Claude"), null when none is ready, or
-   * undefined while that is not known yet.
+   * Who will answer ("Private AI", "ChatGPT"), or what to do about it ("Set up an AI",
+   * "Setting up private AI · 42%"); undefined while that is not known yet.
    */
-  provider: string | null | undefined;
+  ai: string | undefined;
   /** No folder is open: nothing can be asked. */
   disabled: boolean;
   /** Something else is running: the question can be written but not sent yet. */
   busy: boolean;
   onSend: (text: string) => void;
-  /** Opens Settings, where the AI is chosen and connected. */
-  onSettings: () => void;
+  /** Opens Settings, or the private AI's setup page while it is not set up. */
+  onAi: () => void;
 }
 
 /** The question box at the foot of the sidebar. Enter sends, Shift+Enter adds a line. */
@@ -28,11 +28,11 @@ export function Composer({
   ref,
   draftKey,
   placeholder,
-  provider,
+  ai,
   disabled,
   busy,
   onSend,
-  onSettings,
+  onAi,
 }: ComposerProps) {
   // The textarea stays mounted across dashboards (it may hold focus); only the draft resets.
   const [draft, setDraft] = useState({ key: draftKey, text: '' });
@@ -73,8 +73,10 @@ export function Composer({
         }}
       />
       <div className={styles.bar}>
-        {provider !== undefined && (
-          <TextButton onClick={onSettings}>{provider ?? 'Connect an AI'}</TextButton>
+        {ai !== undefined && (
+          <TextButton className={styles.ai} onClick={onAi}>
+            {ai}
+          </TextButton>
         )}
         <IconButton
           type="submit"

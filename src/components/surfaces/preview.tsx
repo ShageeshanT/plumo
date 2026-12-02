@@ -5,7 +5,16 @@ import { createRoot } from 'react-dom/client';
 import '../../styles/base.css';
 import { command } from '../../api';
 import { Button, UiProvider, useTheme, Segmented, type SegmentedOption, type ThemeMode } from '../../ui';
-import type { ColumnInfo, ConnectionStatus, DashboardMeta, Settings, TableInfo } from '../../types';
+import type {
+  ColumnInfo,
+  ConnectionStatus,
+  DashboardMeta,
+  ExternalModel,
+  LocalStatus,
+  Settings,
+  TableInfo,
+} from '../../types';
+import { useLocalAi } from '../local/useLocalAi';
 import { CommandPalette, type PaletteAction } from '../CommandPalette';
 import { Connections } from '../Connections';
 import { TablePreview } from '../TablePreview';
@@ -22,40 +31,70 @@ const codex = (installed: boolean, signedIn: boolean) => ({
     : 'Codex was not found on this computer.',
 });
 
+const local = (ready: boolean, running = false, ram: [number, number] = [15.7, 9.1]): LocalStatus => ({
+  engine_installed: ready,
+  model_installed: ready,
+  ready,
+  running,
+  model_name: 'Qwen3.5-4B',
+  download_bytes: ready ? 0 : 2_766_503_464,
+  partial_bytes: 0,
+  ram_total_gb: ram[0],
+  ram_available_gb: ram[1],
+  install: null,
+});
+
+const ollama: ExternalModel = {
+  kind: 'ollama',
+  base_url: 'http://127.0.0.1:11434/v1',
+  model: 'llama3.2:3b',
+  label: 'Ollama · llama3.2:3b',
+};
+
 const STATES: { label: string; status: ConnectionStatus }[] = [
   {
     label: 'No AI connected',
     status: {
+      local: local(false),
       codex: codex(false, false),
       claude: { has_key: false, key_source: null, claude_code_installed: true },
+      external: [],
     },
   },
   {
     label: 'Codex installed, not signed in',
     status: {
+      local: local(false),
       codex: codex(true, false),
       claude: { has_key: false, key_source: null, claude_code_installed: false },
+      external: [ollama],
     },
   },
   {
     label: 'ChatGPT ready',
     status: {
+      local: local(false),
       codex: codex(true, true),
       claude: { has_key: false, key_source: null, claude_code_installed: true },
+      external: [],
     },
   },
   {
     label: 'Claude key saved',
     status: {
+      local: local(false, false, [5.9, 2.2]),
       codex: codex(false, false),
       claude: { has_key: true, key_source: 'saved', claude_code_installed: true },
+      external: [],
     },
   },
   {
-    label: 'Claude key from environment',
+    label: 'Private AI running, Claude key from environment',
     status: {
+      local: local(true, true, [15.7, 2.4]),
       codex: codex(true, true),
       claude: { has_key: true, key_source: 'environment', claude_code_installed: false },
+      external: [ollama],
     },
   },
 ];
@@ -109,6 +148,11 @@ function Harness() {
   const [surface, setSurface] = useState<'settings' | 'palette' | 'palette-no-ask' | null>(null);
   const [preview, setPreview] = useState<TableInfo | null>(null);
   const [log, setLog] = useState('Nothing run yet.');
+  const localAi = useLocalAi({
+    status: status?.local ?? null,
+    onStatus: (next) => setStatus((previous) => (previous ? { ...previous, local: next } : previous)),
+    onFinished: (stage) => setLog(`Private AI install: ${stage}`),
+  });
 
   useEffect(() => {
     void command('get_settings').then(setSettings);
@@ -185,6 +229,7 @@ function Harness() {
         <Connections
           settings={settings}
           status={status}
+          local={localAi}
           onStatus={setStatus}
           onSettings={async (next) => setSettings(await command('save_settings', { settings: next }))}
           onClose={() => setSurface(null)}

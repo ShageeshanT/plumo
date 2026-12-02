@@ -1,0 +1,56 @@
+.lede {
+  max-width: 560px;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+
+.note {
+  max-width: 560px;
+  margin-top: 18px;
+}
+
+/* The facts read as a small report: a label column and hairline rows, as the sample's tables do. */
+.facts {
+  max-width: 560px;
+  margin: 22px 0 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 16px;
+  padding: 10px 16px 11px;
+}
+
+.fact + .fact {
+  border-top: 1px solid var(--border);
+}
+
+.fact dt {
+  color: var(--ink-3);
+}
+
+.fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  max-width: 560px;
+  margin-top: 22px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.quiet {
+  margin-top: 10px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}

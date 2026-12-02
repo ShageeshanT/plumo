@@ -2,11 +2,27 @@ import type { ReactNode } from 'react';
 import styles from './SettingsSection.module.css';
 
 /** A titled group in the Settings dialog; groups are separated by a hairline. */
-export function SettingsSection({ title, hint, children }: { title: string; hint: ReactNode; children: ReactNode }) {
+export function SettingsSection({
+  title,
+  hint,
+  action,
+  children,
+}: {
+  title: string;
+  hint: ReactNode;
+  /** A control at the right of the title, such as Detect. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className={styles.section}>
-      <h3 className={styles.title}>{title}</h3>
-      <p className={styles.hint}>{hint}</p>
+      <div className={styles.top}>
+        <div className={styles.heading}>
+          <h3 className={styles.title}>{title}</h3>
+          <p className={styles.hint}>{hint}</p>
+        </div>
+        {action != null && <div className={styles.action}>{action}</div>}
+      </div>
       <div className={styles.content}>{children}</div>
     </section>
   );

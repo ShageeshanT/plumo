@@ -37,6 +37,13 @@
   overflow-wrap: anywhere;
 }
 
+.warn {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -66,6 +73,30 @@
   padding-right: 6px;
   font-size: var(--text-sm);
   color: var(--ink-3);
+}
+
+.models {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.model + .model {
+  border-top: 1px solid var(--border);
+}
+
+.modelName {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .keyForm {

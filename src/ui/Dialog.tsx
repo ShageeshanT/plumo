@@ -29,6 +29,11 @@ export interface DialogProps {
   flush?: boolean;
   /** Applies to the dialog surface. */
   className?: string;
+  /**
+   * Where focus starts: the first field or button (default), or the dialog itself, for dialogs
+   * whose first button would be a poor place to land (Settings, where it is Remove).
+   */
+  initialFocus?: 'first' | 'dialog';
 }
 
 /**
@@ -48,6 +53,7 @@ export function Dialog({
   hideHeader = false,
   flush = false,
   className,
+  initialFocus = 'first',
 }: DialogProps) {
   const returnFocus = useReturnFocus(open);
   const heading = (
@@ -65,6 +71,11 @@ export function Dialog({
           <RDialog.Content
             {...(description == null && { 'aria-describedby': undefined })}
             onCloseAutoFocus={returnFocus}
+            onOpenAutoFocus={(event) => {
+              if (initialFocus !== 'dialog') return;
+              event.preventDefault();
+              (event.currentTarget as HTMLElement).focus();
+            }}
             className={cx(styles.content, styles[size], className)}
           >
             {hideHeader ? (

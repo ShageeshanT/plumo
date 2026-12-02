@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { answeringAi } from './ai';
 import { chooseFolder, command, isTauri, onEvent } from './api';
 import { saveHtml } from './exports';
 import { basename, plural } from './format';
@@ -14,6 +15,8 @@ import type {
 } from './types';
 import { CommandPalette, type PaletteAction } from './components/CommandPalette';
 import { Connections } from './components/Connections';
+import { SetupPage } from './components/local/SetupPage';
+import { useLocalAi } from './components/local/useLocalAi';
 import { Building, DashboardScreen, Welcome } from './components/Screens';
 import { TablePreview } from './components/TablePreview';
 import { Composer } from './components/shell/Composer';
@@ -32,22 +35,14 @@ const DEFAULT_SETTINGS: Settings = {
   last_folder: null,
   recent_folders: [],
   pinned_dashboards: [],
+  external: null,
+  local_prompt_dismissed: false,
 };
 type Busy = '' | 'startup' | 'folder' | 'build' | 'update' | 'open' | 'refresh' | 'manage';
 
 const notify = (message: string, failed = false) => {
   toast(message, { tone: failed ? 'error' : 'default' });
 };
-
-/** The AI that will answer, as the backend picks it; null when none is ready, undefined while unknown. */
-function providerName(settings: Settings, status: ConnectionStatus | null): string | null | undefined {
-  if (!status) return undefined;
-  const codex = status.codex.installed && status.codex.signed_in;
-  const claude = status.claude.has_key;
-  if (settings.provider === 'claude' && claude) return 'Claude';
-  if (settings.provider === 'codex' && codex) return 'ChatGPT';
-  return codex ? 'ChatGPT' : claude ? 'Claude' : null;
-}
 
 export default function App() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
@@ -59,6 +54,10 @@ export default function App() {
   const [error, setError] = useState('');
   const [chatError, setChatError] = useState('');
   const [connections, setConnections] = useState(false);
+  /** The private AI's setup page fills the main area (first run, or asked for from the composer). */
+  const [setup, setSetup] = useState(false);
+  /** The private AI was set up in this session: the no-folder page says so. */
+  const [aiReady, setAiReady] = useState(false);
   const [palette, setPalette] = useState(false);
   const [preview, setPreview] = useState<TableInfo | null>(null);
   const [watch, setWatch] = useState(false);
@@ -73,6 +72,13 @@ export default function App() {
   const composer = useRef<HTMLTextAreaElement>(null);
   const dismissChanged = useRef<(() => void) | null>(null);
   const theme = useTheme();
+  const local = useLocalAi({
+    status: status?.local ?? null,
+    onStatus: (next) => setStatus((previous) => (previous ? { ...previous, local: next } : previous)),
+    onFinished: (stage) => {
+      if (stage === 'done') void finishSetup();
+    },
+  });
   const canUndo =
     !!view && ((view.doc.versions?.length ?? 0) > 0 || !!saved.find((d) => d.id === view.doc.id)?.can_undo);
 
@@ -122,8 +128,8 @@ export default function App() {
         if (disposed) return;
         setSettings(nextSettings);
         setStatus(nextStatus);
-        if (!(nextStatus.codex.installed && nextStatus.codex.signed_in) && !nextStatus.claude.has_key)
-          setConnections(true);
+        // Before anything else, the first launch offers the private AI.
+        setSetup(!nextStatus.local.ready && !nextSettings.local_prompt_dismissed);
         let nextFolder = current;
         if (!nextFolder && nextSettings.last_folder) {
           try {
@@ -208,6 +214,7 @@ export default function App() {
       if (watch) await command('watch_folder', { enabled: true });
       dismissChanged.current?.();
       smooth(() => {
+        setSetup(false);
         setFolder(next);
         setView(null);
         setSaved(dashboards);
@@ -227,6 +234,7 @@ export default function App() {
     setQuestion(text.trim());
     setChatError('');
     setProgress([]);
+    setSetup(false);
     void work(baseId ? 'update' : 'build', async () => {
       let next: DashboardView;
       try {
@@ -247,6 +255,7 @@ export default function App() {
   function newDashboard() {
     if (lock.current) return;
     smooth(() => {
+      setSetup(false);
       setView(null);
       setQuestion('');
       setError('');
@@ -257,6 +266,7 @@ export default function App() {
   }
   function openDashboard(id: string) {
     setOpeningId(id);
+    setSetup(false);
     void work('open', async () => {
       showDashboard(await command('open_dashboard', { id }));
       lastRequest.current = null;
@@ -264,6 +274,38 @@ export default function App() {
       setChatError('');
     });
   }
+  function showSetup() {
+    smooth(() => setSetup(true));
+  }
+  /** "Use another AI": the prompt is answered, and Settings opens at the AI section, which comes first. */
+  async function useAnotherAi() {
+    smooth(() => setSetup(false));
+    setConnections(true);
+    try {
+      setSettings(await command('save_settings', { settings: { ...settings, local_prompt_dismissed: true } }));
+    } catch (e) {
+      notify(String(e), true);
+    }
+  }
+  /** The download finished: the private AI is chosen, and Plumo moves on to opening a folder. */
+  async function finishSetup() {
+    try {
+      setSettings(
+        await command('save_settings', {
+          settings: { ...settings, provider: 'local', local_prompt_dismissed: true },
+        }),
+      );
+    } catch (e) {
+      notify(String(e), true);
+    }
+    smooth(() => {
+      setSetup(false);
+      setAiReady(true);
+    });
+    // Without a folder, the page that follows says so itself.
+    if (folder) notify('Private AI is ready');
+  }
+
   function refresh() {
     if (!folder) return;
     dismissChanged.current?.();
@@ -360,6 +402,7 @@ export default function App() {
     { label: 'Refresh', run: refresh, disabled: !folder || !!busy },
     { label: 'Change folder', run: () => void openFolder(), disabled: !!busy },
     { label: 'Settings', run: () => setConnections(true) },
+    { label: 'Set up private AI', run: showSetup, disabled: !status || status.local.ready },
     { label: 'Connections', run: () => setConnections(true) },
     { label: 'Use light theme', run: () => theme.setMode('light'), disabled: theme.mode === 'light' },
     { label: 'Use dark theme', run: () => theme.setMode('dark'), disabled: theme.mode === 'dark' },
@@ -408,6 +451,18 @@ export default function App() {
   const building = busy === 'build' || busy === 'update';
   const canRetry = !!chatError && !!lastRequest.current && !busy;
   const openingTitle = saved.find((d) => d.id === openingId)?.title;
+  const answer = status ? answeringAi(settings, status) : null;
+  const percent = local.fraction === null ? '' : ` · ${Math.floor(local.fraction * 100)}%`;
+  const aiText = !status
+    ? undefined
+    : local.installing
+      ? answer
+        ? `${answer.label} until private AI is ready`
+        : `Setting up private AI${percent}`
+      : (answer?.label ??
+        ((settings.provider ?? 'local') === 'local' ? 'Set up private AI' : 'Choose an AI in Settings'));
+  const openAi = () =>
+    status && !status.local.ready && (local.installing || !answer) ? showSetup() : setConnections(true);
 
   let content: ReactNode;
   if (busy === 'startup') content = <PageLoading label="Starting" />;
@@ -415,6 +470,8 @@ export default function App() {
   else if (busy === 'open')
     content = <PageLoading label={openingTitle ? `Opening ${openingTitle}` : 'Opening the dashboard'} />;
   else if (busy === 'build') content = <Building question={question} progress={progress} elapsed={elapsed} />;
+  else if (setup && status)
+    content = <SetupPage local={local} status={status.local} onUseAnother={() => void useAnotherAi()} />;
   else if (view)
     content = (
       <DashboardScreen
@@ -439,13 +496,14 @@ export default function App() {
         onBuild={build}
         onTable={setPreview}
         disabled={!!busy}
+        aiReady={aiReady}
       />
     );
 
   return (
     <>
       <Shell
-        viewKey={view?.doc.id ?? folder?.path ?? ''}
+        viewKey={setup ? 'setup' : (view?.doc.id ?? folder?.path ?? '')}
         sidebar={
           <Sidebar
             folder={folder}
@@ -482,11 +540,11 @@ export default function App() {
               ref={composer}
               draftKey={view?.doc.id ?? ''}
               placeholder={view ? 'Ask for a change' : 'Ask about your data'}
-              provider={providerName(settings, status)}
+              ai={aiText}
               disabled={!folder}
               busy={!!busy}
               onSend={(text) => build(text, view?.doc.id ?? null)}
-              onSettings={() => setConnections(true)}
+              onAi={openAi}
             />
           </Sidebar>
         }
@@ -499,7 +557,7 @@ export default function App() {
             }
           />
         )}
-        <ScreenBoundary resetKey={`${busy}:${view?.doc.id ?? folder?.path ?? ''}`}>{content}</ScreenBoundary>
+        <ScreenBoundary resetKey={`${busy}:${setup}:${view?.doc.id ?? folder?.path ?? ''}`}>{content}</ScreenBoundary>
       </Shell>
       <CommandPalette
         open={palette}
@@ -517,6 +575,7 @@ export default function App() {
         <Connections
           settings={settings}
           status={status}
+          local={local}
           onStatus={setStatus}
           onSettings={async (next) => {
             setSettings(await command('save_settings', { settings: next }));

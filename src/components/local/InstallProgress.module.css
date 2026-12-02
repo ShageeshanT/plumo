@@ -1,0 +1,66 @@
+.box {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.stage {
+  font-weight: 500;
+}
+
+.percent {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ink on a quiet track: a download is not data, so it takes no series colour. */
+.track {
+  height: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--fill-strong);
+}
+
+.thin {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+}
+
+.fill {
+  height: 100%;
+  background: var(--ink);
+  transition: width var(--slow) var(--ease);
+}
+
+.figures {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.lineText {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lineStage {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.lineFigures {
+  color: var(--ink-3);
+}

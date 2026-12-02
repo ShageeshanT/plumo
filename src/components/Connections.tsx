@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
 import { command, onEvent, openLink } from '../api';
-import { Dialog, Note, Segmented, Switch, useTheme, type SegmentedOption, type ThemeMode } from '../ui';
-import type { ConnectionStatus, ProviderKind, Settings } from '../types';
+import { Button, Dialog, Note, Segmented, Switch, useTheme, type SegmentedOption, type ThemeMode } from '../ui';
+import type { ConnectionStatus, Settings } from '../types';
+import type { LocalAi } from './local/useLocalAi';
 import { ChatGptConnection } from './surfaces/ChatGptConnection';
 import { ClaudeConnection } from './surfaces/ClaudeConnection';
 import type { ConnectionContext } from './surfaces/connection';
+import { ExternalModels } from './surfaces/ExternalModels';
+import { LocalConnection } from './surfaces/LocalConnection';
+import { ProviderChoice } from './surfaces/ProviderChoice';
 import { SettingsField, SettingsSection } from './surfaces/SettingsSection';
 import styles from './Connections.module.css';
-
-type ProviderChoice = ProviderKind | 'auto';
-
-const PROVIDERS: readonly SegmentedOption<ProviderChoice>[] = [
-  { value: 'auto', label: 'Automatic' },
-  { value: 'codex', label: 'ChatGPT' },
-  { value: 'claude', label: 'Claude' },
-];
 
 const THEMES: readonly SegmentedOption<ThemeMode>[] = [
   { value: 'system', label: 'System' },
@@ -22,24 +18,46 @@ const THEMES: readonly SegmentedOption<ThemeMode>[] = [
   { value: 'dark', label: 'Dark' },
 ];
 
-/** The Settings dialog: AI connection, privacy and appearance. Render it only while it is open. */
+/** Which section shows a failed action's message: the one holding the control that ran it. */
+const SECTION_OF: Record<string, 'local' | 'other' | 'choice'> = {
+  'install-local': 'local',
+  'cancel-local': 'local',
+  'remove-local': 'local',
+  settings: 'choice',
+};
+
+/** How long "Found 2" or "Nothing new found" stays beside Detect. */
+const DETECTED_MS = 5000;
+
+/** The AIs that can answer now, as keys, to tell what a new check found. */
+function available(status: ConnectionStatus): Set<string> {
+  const keys = status.external.map((model) => `external:${model.base_url}#${model.model}`);
+  if (status.codex.installed && status.codex.signed_in) keys.push('codex');
+  if (status.claude.has_key) keys.push('claude');
+  return new Set(keys);
+}
+
+/** The Settings dialog: the AI, privacy and appearance. Render it only while it is open. */
 export function Connections({
   settings,
   status,
+  local,
   onStatus,
   onSettings,
   onClose,
 }: {
   settings: Settings;
   status: ConnectionStatus | null;
+  local: LocalAi;
   onStatus: (status: ConnectionStatus) => void;
   onSettings: (settings: Settings) => Promise<void>;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ action: string; message: string } | null>(null);
   const [loginUrl, setLoginUrl] = useState('');
   const [location, setLocation] = useState('Loading');
+  const [detected, setDetected] = useState('');
   const theme = useTheme();
 
   useEffect(() => {
@@ -53,7 +71,7 @@ export function Connections({
         else stop();
       })
       .catch((e) => {
-        if (active) setError(String(e));
+        if (active) setError({ action: 'login', message: String(e) });
       });
     void command('data_location')
       .then((value) => {
@@ -68,13 +86,19 @@ export function Connections({
     };
   }, []);
 
+  useEffect(() => {
+    if (!detected) return;
+    const timer = window.setTimeout(() => setDetected(''), DETECTED_MS);
+    return () => clearTimeout(timer);
+  }, [detected]);
+
   async function run(name: string, action: () => Promise<void>) {
     setBusy(name);
-    setError('');
+    setError(null);
     try {
       await action();
     } catch (e) {
-      setError(String(e));
+      setError({ action: name, message: String(e) });
     } finally {
       setBusy('');
     }
@@ -92,6 +116,19 @@ export function Connections({
     link: (url) => void run('link', () => openLink(url)),
   };
 
+  const detect = () =>
+    void run('detect', async () => {
+      setDetected('');
+      const before = status ? available(status) : new Set<string>();
+      const next = await command('connection_status');
+      const added = [...available(next)].filter((key) => !before.has(key)).length;
+      onStatus(next);
+      setDetected(added > 0 ? `Found ${added}` : 'Nothing new found');
+    });
+
+  const errorIn = (section: 'local' | 'other' | 'choice') =>
+    error && (SECTION_OF[error.action] ?? 'other') === section ? <Note tone="error">{error.message}</Note> : null;
+
   return (
     <Dialog
       open
@@ -99,23 +136,37 @@ export function Connections({
         if (!open && !busy) onClose();
       }}
       title="Settings"
+      initialFocus="dialog"
     >
+      <SettingsSection title="Private AI" hint="Runs on this computer, so your data never leaves it.">
+        <LocalConnection ctx={ctx} local={local} />
+        {errorIn('local')}
+      </SettingsSection>
+
       <SettingsSection
-        title="AI connection"
-        hint="Plumo asks ChatGPT or Claude to design each dashboard. Your files stay on this computer."
+        title="Other AI on this computer"
+        hint="ChatGPT and Claude run online and receive column names and summaries, never your files."
+        action={
+          <>
+            <span aria-live="polite">{detected}</span>
+            <Button size="sm" loading={busy === 'detect'} disabled={!!busy && busy !== 'detect'} onClick={detect}>
+              Detect
+            </Button>
+          </>
+        }
       >
         <ChatGptConnection ctx={ctx} loginUrl={loginUrl} />
         <ClaudeConnection ctx={ctx} />
-        {error && <Note tone="error">{error}</Note>}
-        <SettingsField label="Use for dashboards" help="Automatic uses ChatGPT first, then Claude.">
-          <Segmented
-            aria-label="Use for dashboards"
-            options={PROVIDERS}
-            value={settings.provider ?? 'auto'}
-            disabled={!!busy}
-            onValueChange={(value) => update({ provider: value === 'auto' ? null : value })}
-          />
-        </SettingsField>
+        <ExternalModels ctx={ctx} />
+        {errorIn('other')}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Use for dashboards"
+        hint="Plumo only uses the AI you choose here. It never switches to another one on its own."
+      >
+        <ProviderChoice ctx={ctx} local={local} />
+        {errorIn('choice')}
       </SettingsSection>
 
       <SettingsSection title="Privacy" hint="What leaves this computer when you ask for a dashboard.">

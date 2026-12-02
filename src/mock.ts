@@ -1,3 +1,4 @@
+import { answeringAi, type AiChoice } from './ai';
 import type {
   CellValue,
   ColumnInfo,
@@ -6,7 +7,10 @@ import type {
   DashboardMeta,
   DashboardSpec,
   DashboardView,
+  ExternalModel,
   FolderInfo,
+  LocalInstall,
+  LocalStatus,
   QueryResult,
   Settings,
   Widget,
@@ -26,19 +30,140 @@ export function mockListen(name: string, handler: Handler) {
   };
 }
 
+/**
+ * Which AI state the demo starts in, from the page's `?ai=` parameter:
+ * - (none)      first launch: the private AI is not installed and its setup page has not been answered
+ * - ready       the private AI is installed and chosen; ChatGPT is signed in too
+ * - chatgpt     the private AI was declined and ChatGPT is ready (the demo before the private AI)
+ * - none        the setup page was answered and no AI is ready
+ * - low-memory  first launch on a 6 GB computer; low-free: 16 GB but only 2.4 GB free
+ * - fail        first launch where the first download attempt breaks part way through the model
+ */
+const scenario = new URLSearchParams(window.location.search).get('ai') ?? '';
+const firstRun = ['', 'low-memory', 'low-free', 'fail'].includes(scenario);
+
+const ENGINE_BYTES = 25_565_576;
+const MODEL_BYTES = 2_740_937_888;
+/** Ollama and LM Studio models appear from the second check on, so Detect has something to find. */
+const ollamaModel: ExternalModel = {
+  kind: 'ollama',
+  base_url: 'http://127.0.0.1:11434/v1',
+  model: 'llama3.2:3b',
+  label: 'Ollama · llama3.2:3b',
+};
+const lmStudioModel: ExternalModel = {
+  kind: 'lmstudio',
+  base_url: 'http://127.0.0.1:1234/v1',
+  model: 'qwen2.5-7b-instruct',
+  label: 'LM Studio · qwen2.5-7b-instruct',
+};
+
 let settings: Settings = {
-  provider: null,
+  provider: scenario === 'ready' ? 'local' : null,
   claude_model: 'claude-opus-5-5',
   codex_model: null,
   share_samples: true,
   last_folder: null,
   recent_folders: [],
   pinned_dashboards: ['revenue-and-growth'],
+  external: null,
+  local_prompt_dismissed: !firstRun,
 };
-const status: ConnectionStatus = {
-  codex: { installed: true, signed_in: true, version: 'codex-cli 0.77.0', detail: 'Signed in with ChatGPT' },
+const local: LocalStatus = {
+  engine_installed: scenario === 'ready',
+  model_installed: scenario === 'ready',
+  ready: scenario === 'ready',
+  running: false,
+  model_name: 'Qwen3.5-4B',
+  download_bytes: scenario === 'ready' ? 0 : ENGINE_BYTES + MODEL_BYTES,
+  partial_bytes: 0,
+  ram_total_gb: scenario === 'low-memory' ? 5.9 : 15.7,
+  ram_available_gb: scenario === 'low-memory' ? 2.2 : scenario === 'low-free' ? 2.4 : 9.1,
+  install: null,
+};
+const codexReady = scenario === 'ready' || scenario === 'chatgpt';
+const status: Omit<ConnectionStatus, 'local'> = {
+  codex: {
+    installed: scenario !== 'none',
+    signed_in: codexReady,
+    version: scenario === 'none' ? null : 'codex-cli 0.77.0',
+    detail: codexReady ? 'Signed in with ChatGPT' : 'Not signed in. Run codex login or use the button below.',
+  },
   claude: { has_key: false, key_source: null, claude_code_installed: true },
+  external: [],
 };
+let statusChecks = 0;
+
+/** Bytes of each file already downloaded; a cancelled or failed download continues from here. */
+const partial = { engine: 0, model: 0 };
+let installing = false;
+let cancelRequested = false;
+let failOnce = scenario === 'fail';
+const TICK = 150;
+
+function sendInstall(stage: LocalInstall['stage'], received: number, total: number, message: string | null = null) {
+  local.install = { stage, received: Math.round(received), total, message };
+  local.partial_bytes = Math.round((local.engine_installed ? 0 : partial.engine) + (local.model_installed ? 0 : partial.model));
+  emit('local-install', JSON.stringify(local.install));
+}
+
+/** Streams one file, as the real download does: progress every tick, stopping on cancel or a (scripted) failure. */
+async function downloadFile(stage: 'engine' | 'model', total: number, ms: number): Promise<boolean> {
+  const step = total / (ms / TICK);
+  while (partial[stage] < total) {
+    if (cancelRequested) {
+      sendInstall('cancelled', partial[stage], total, 'Download cancelled.');
+      return false;
+    }
+    partial[stage] = Math.min(total, partial[stage] + step * (0.8 + Math.random() * 0.4));
+    if (stage === 'model' && failOnce && partial[stage] > total * 0.4) {
+      failOnce = false;
+      sendInstall('error', partial[stage], total, 'The connection to huggingface.co was lost');
+      return false;
+    }
+    sendInstall(stage, partial[stage], total);
+    await delay(TICK);
+  }
+  return true;
+}
+
+/** A short stage that reads through `total` bytes (checking a file's SHA-256, unpacking the engine). */
+async function quickStage(stage: 'verifying' | 'extracting', total: number, ms: number) {
+  const steps = Math.max(1, Math.round(ms / TICK));
+  for (let i = 1; i <= steps; i++) {
+    sendInstall(stage, (total * i) / steps, total);
+    await delay(TICK);
+  }
+}
+
+/** About 8 seconds: the engine, checked and unpacked; then the model, checked; then done. */
+async function simulateInstall() {
+  installing = true;
+  cancelRequested = false;
+  try {
+    if (!local.engine_installed) {
+      if (!(await downloadFile('engine', ENGINE_BYTES, 900))) return;
+      await quickStage('verifying', ENGINE_BYTES, 300);
+      await quickStage('extracting', ENGINE_BYTES, 300);
+      local.engine_installed = true;
+      local.download_bytes = MODEL_BYTES;
+    }
+    if (!local.model_installed) {
+      if (!(await downloadFile('model', MODEL_BYTES, 5400))) return;
+      await quickStage('verifying', MODEL_BYTES, 1050);
+      local.model_installed = true;
+    }
+    local.ready = true;
+    local.download_bytes = 0;
+    partial.engine = partial.model = 0;
+    local.partial_bytes = 0;
+    sendInstall('done', MODEL_BYTES, MODEL_BYTES);
+  } finally {
+    installing = false;
+  }
+}
+
+const connectionStatus = (): ConnectionStatus => ({ ...structuredClone(status), local: structuredClone(local) });
 const column = (name: string, dtype: string, unique: number | null = null): ColumnInfo => ({
   name,
   dtype,
@@ -306,7 +431,9 @@ FROM orders`;
 
 type DemoKind = 'revenue' | 'operations' | 'store';
 
-function demoDashboard(kind: DemoKind, id: string, question: string): DashboardView {
+const chatGpt: AiChoice = { kind: 'codex', label: 'ChatGPT', external: null };
+
+function demoDashboard(kind: DemoKind, id: string, question: string, ai: AiChoice = chatGpt): DashboardView {
   const widgets: Widget[] = [];
   const data: DashboardView['data'] = [];
   const add = (
@@ -771,23 +898,25 @@ WHERE order_date >= DATE '2024-12-01' GROUP BY channel ORDER BY revenue DESC`,
       folder: demoFolder.path,
       question,
       history: [],
-      provider: settings.provider ?? 'codex',
+      provider: ai.kind,
       created_ms: now - 240000,
       updated_ms: now - 240000,
       spec: { title: titles[kind], summary: summaries[kind], widgets, followups: followups[kind] },
       versions: [],
     },
     data,
-    provider_label: settings.provider === 'claude' ? 'Claude' : 'ChatGPT',
+    provider_label: ai.label,
     elapsed_ms: 3200,
     notes: [],
   };
 }
 
+const builtWith: AiChoice =
+  scenario === 'ready' ? { kind: 'local', label: 'Private AI', external: null } : chatGpt;
 const saved = new Map<string, DashboardView>([
-  ['revenue-and-growth', demoDashboard('revenue', 'revenue-and-growth', 'Show revenue, growth and targets')],
-  ['operations', demoDashboard('operations', 'operations', 'Give me an operations overview')],
-  ['store-performance', demoDashboard('store', 'store-performance', 'Show store performance in dark mode')],
+  ['revenue-and-growth', demoDashboard('revenue', 'revenue-and-growth', 'Show revenue, growth and targets', builtWith)],
+  ['operations', demoDashboard('operations', 'operations', 'Give me an operations overview', builtWith)],
+  ['store-performance', demoDashboard('store', 'store-performance', 'Show store performance in dark mode', builtWith)],
 ]);
 
 function kindFor(question: string): DemoKind {
@@ -812,7 +941,33 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
         recent_folders: settings.recent_folders, pinned_dashboards: settings.pinned_dashboards };
       return structuredClone(settings);
     case 'connection_status':
-      return structuredClone(status);
+      statusChecks += 1;
+      if (statusChecks > 1 && scenario !== 'none' && status.external.length === 0)
+        status.external.push(ollamaModel, lmStudioModel);
+      return connectionStatus();
+    case 'local_status':
+      return structuredClone(local);
+    case 'install_local':
+      if (installing) throw 'The private AI is already being set up.';
+      if (local.ready) setTimeout(() => sendInstall('done', 0, 0));
+      else void simulateInstall();
+      return null;
+    case 'cancel_local_install':
+      if (installing) cancelRequested = true;
+      return null;
+    case 'remove_local':
+      if (installing) throw 'Wait for the download to stop, then remove the private AI.';
+      Object.assign(local, {
+        engine_installed: false,
+        model_installed: false,
+        ready: false,
+        running: false,
+        download_bytes: ENGINE_BYTES + MODEL_BYTES,
+        install: null,
+      });
+      partial.engine = partial.model = 0;
+    local.partial_bytes = 0;
+      return structuredClone(local);
     case 'codex_sign_in':
       emit('codex-login-url', 'https://auth.openai.com');
       await delay(1000);
@@ -942,19 +1097,27 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
       if (!folder) throw 'Choose a folder before building a dashboard.';
       const base = args.baseId ? saved.get(String(args.baseId)) : undefined;
       if (args.baseId && !base) throw 'This dashboard could not be found.';
+      const ai = answeringAi(settings, connectionStatus());
+      if (!ai)
+        throw 'No AI is set up yet. Set up the private AI, or connect ChatGPT or Claude in Settings, then try again.';
       const question = String(args.question ?? 'Give me an overview');
       const view = base
         ? structuredClone(base)
-        : demoDashboard(kindFor(question), crypto.randomUUID(), question);
-      for (const message of [
+        : demoDashboard(kindFor(question), crypto.randomUUID(), question, ai);
+      const steps = [
         'Understanding orders, customers and targets…',
-        `Asking ${settings.provider === 'claude' ? 'Claude' : 'ChatGPT'} to design your dashboard…`,
+        ai.kind === 'local'
+          ? 'Asking the private AI to plan your dashboard…'
+          : `Asking ${ai.label} to design your dashboard…`,
         `Running ${view.doc.spec.widgets.length} queries locally…`,
         'Checking columns and adding the finishing touches…',
-      ]) {
+      ];
+      if (ai.kind === 'local' && !local.running) steps.unshift('Starting the private AI…');
+      for (const message of steps) {
         emit('gen-progress', message);
         await delay(750);
       }
+      if (ai.kind === 'local') local.running = true;
       if (base) {
         rememberSpec(view);
         view.doc.history.push(question);
@@ -968,8 +1131,8 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
         if (widget) widget.size = widget.size === 'full' ? 'lg' : 'full';
         view.doc.spec.summary = 'An updated view of performance, with the requested focus brought forward.';
       }
-      view.doc.provider = settings.provider ?? 'codex';
-      view.provider_label = view.doc.provider === 'claude' ? 'Claude' : 'ChatGPT';
+      view.doc.provider = ai.kind;
+      view.provider_label = ai.label;
       view.doc.updated_ms = Date.now();
       view.doc.folder = folder.path;
       if (!base) view.doc.created_ms = view.doc.updated_ms;

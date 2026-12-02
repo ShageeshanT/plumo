@@ -8,13 +8,11 @@
     1. Downloads the latest Plumo installer from GitHub Releases.
     2. Installs it for your user only. No admin rights are needed.
     3. Puts a Plumo shortcut on your desktop and in the Start menu.
-    4. Checks for OpenAI Codex, which connects your ChatGPT plan, and offers to install it.
-    5. Starts Plumo.
+    4. Starts Plumo, which then offers to set up its private AI (it asks before downloading).
 
   Options (set these environment variables before running):
     PLUMO_REPO       GitHub repo to install from (default: ShageeshanT/plumo)
     PLUMO_INSTALLER  Path to a local Plumo setup .exe to use instead of downloading
-    PLUMO_NO_CODEX   Set to 1 to skip the Codex check
     PLUMO_NO_LAUNCH  Set to 1 to not start Plumo at the end
 
   To uninstall: Settings > Apps > Installed apps > Plumo > Uninstall.
@@ -110,37 +108,11 @@
         }
         Say 'Added a shortcut to your desktop.'
 
-        # 4. OpenAI Codex connects ChatGPT. It's optional: Claude works with an API key.
-        if ($env:PLUMO_NO_CODEX -ne '1') {
-            if (Get-Command codex -ErrorAction SilentlyContinue) {
-                Say 'OpenAI Codex is installed, so ChatGPT can connect.'
-            } else {
-                Write-Host ''
-                Say 'To use your ChatGPT plan, Plumo needs the free OpenAI Codex CLI.'
-                $npm = Get-Command npm -ErrorAction SilentlyContinue
-                $interactive = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
-                if ($npm -and $interactive) {
-                    $answer = Read-Host '  Install it now with npm? [Y/n]'
-                    if ($answer -eq '' -or $answer -match '^[Yy]') {
-                        & npm install --global @openai/codex
-                        if ($LASTEXITCODE -eq 0) { Say 'Codex installed. Sign in with ChatGPT from Plumo > Connections.' }
-                        else { Say 'Codex could not be installed. You can try later: npm install -g @openai/codex' }
-                    } else {
-                        Say 'Skipped. Install it any time with: npm install -g @openai/codex'
-                    }
-                } elseif ($npm) {
-                    Say 'Install it with: npm install -g @openai/codex'
-                } else {
-                    Say 'Install Node.js from https://nodejs.org, then run: npm install -g @openai/codex'
-                    Say 'Or use Claude instead, with an API key from platform.claude.com.'
-                }
-            }
-        }
-
-        # 5. Start it.
+        # 4. Start it. Plumo itself offers to set up its private AI on first launch.
         if ($env:PLUMO_NO_LAUNCH -ne '1') { Start-Process -FilePath $exe }
         Write-Host ''
         Write-Host "$App is installed. Open it any time from the desktop shortcut." -ForegroundColor Green
+        if ($env:PLUMO_NO_LAUNCH -ne '1') { Say 'Plumo is opening. It will offer to set up its private AI.' }
     } catch {
         Write-Host ''
         Write-Host "$App wasn't installed: $($_.Exception.Message)" -ForegroundColor Red

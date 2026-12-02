@@ -41,6 +41,8 @@ export interface LocalStatus {
   model_name: string;
   /** Total download size of whatever is not installed yet, in bytes (0 when ready). */
   download_bytes: number;
+  /** Bytes already downloaded by an interrupted install (kept in .part files; 0 if none). */
+  partial_bytes: number;
   ram_total_gb: number;
   ram_available_gb: number;
   /** Set while an install is in progress or just ended. */

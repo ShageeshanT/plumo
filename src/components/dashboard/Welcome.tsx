@@ -3,6 +3,7 @@ import { IconFolderOpen } from '@tabler/icons-react';
 import { basename, plural } from '../../format';
 import type { FolderInfo, TableInfo } from '../../types';
 import { Button, Note, Panel, Row } from '../../ui';
+import { StatusLine } from '../surfaces/StatusLine';
 import { Page } from './Page';
 import styles from './Welcome.module.css';
 
@@ -12,11 +13,13 @@ export interface WelcomeProps {
   onBuild: (text: string) => void;
   onTable: (table: TableInfo) => void;
   disabled: boolean;
+  /** The private AI was just set up: say so above "Open a folder of data". */
+  aiReady?: boolean;
 }
 
 /** The page before a dashboard exists: with no folder, how to open one; with a folder, its tables and starting questions. */
-export function Welcome({ folder, onFolder, onBuild, onTable, disabled }: WelcomeProps) {
-  if (!folder) return <NoFolder onFolder={onFolder} disabled={disabled} />;
+export function Welcome({ folder, onFolder, onBuild, onTable, disabled, aiReady = false }: WelcomeProps) {
+  if (!folder) return <NoFolder onFolder={onFolder} disabled={disabled} aiReady={aiReady} />;
   return <FolderPage folder={folder} onBuild={onBuild} onTable={onTable} disabled={disabled} />;
 }
 
@@ -25,7 +28,7 @@ function FolderPage({
   onBuild,
   onTable,
   disabled,
-}: Omit<WelcomeProps, 'onFolder'> & { folder: FolderInfo }) {
+}: Omit<WelcomeProps, 'onFolder' | 'aiReady'> & { folder: FolderInfo }) {
   const questionsId = useId();
   const rows = folder.tables.reduce((sum, table) => sum + table.rows, 0);
   const questions = suggestions(folder);
@@ -78,9 +81,14 @@ function FolderPage({
   );
 }
 
-function NoFolder({ onFolder, disabled }: { onFolder: () => void; disabled: boolean }) {
+function NoFolder({ onFolder, disabled, aiReady }: { onFolder: () => void; disabled: boolean; aiReady: boolean }) {
   return (
     <Page>
+      {aiReady && (
+        <p className={styles.ready} role="status">
+          <StatusLine ready>Private AI is ready</StatusLine>
+        </p>
+      )}
       <h1>Open a folder of data</h1>
       <p className={styles.lede}>
         Plumo reads the data files in the folder you choose and builds dashboards from your questions, without

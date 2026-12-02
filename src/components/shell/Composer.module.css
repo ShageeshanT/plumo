@@ -21,6 +21,12 @@
   color: var(--ink-3);
 }
 
+/* A long label ("ChatGPT until private AI is ready") wraps rather than pushing the send button out. */
+.ai {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .bar > :last-child {
   margin-left: auto;
 }

@@ -1,0 +1,76 @@
+.choice {
+  display: grid;
+  gap: 8px;
+}
+
+/* Rows carry 8px of side padding; pull them out so the radios line up with the section title. */
+.list {
+  display: grid;
+  margin: 0 -8px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: var(--r);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+
+.option:hover:not(.disabled) {
+  background: var(--fill);
+}
+
+.disabled {
+  cursor: default;
+}
+
+.radio {
+  flex: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 2px 0 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: transparent;
+  cursor: inherit;
+}
+
+.radio:checked {
+  border-color: var(--ink);
+  background: radial-gradient(circle, var(--ink) 0 3px, transparent 3.5px);
+}
+
+.radio:disabled {
+  opacity: 0.55;
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+}
+
+.label {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.disabled .label {
+  color: var(--ink-3);
+}
+
+.detail {
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+.fallback {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
