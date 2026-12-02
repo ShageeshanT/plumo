@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plumo: sample dashboard (proposed design)</title>
+<style>
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url("../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-display: swap; src: url("../node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("../node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light;
+  --bg: #fcfcfb;
+  --side: #f4f4f1;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-3: #6b6a65;
+  --border: rgba(11, 11, 11, 0.1);
+  --fill: rgba(11, 11, 11, 0.05);
+  --fill-strong: rgba(11, 11, 11, 0.08);
+  --grid: #e7e6e0;
+  --axis: #c3c2b7;
+  --quiet-line: #a3a29b;
+  --series-1: #2a78d6;
+  --series-1-track: #cde2fb;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --pos: #006300;
+  --neg: #b42a2a;
+  --btn-bg: #0b0b0b;
+  --btn-ink: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #1a1a19;
+    --side: #131312;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --ink-3: #a09f97;
+    --border: rgba(255, 255, 255, 0.1);
+    --fill: rgba(255, 255, 255, 0.06);
+    --fill-strong: rgba(255, 255, 255, 0.1);
+    --grid: #2c2c2a;
+    --axis: #44443f;
+    --quiet-line: #77766f;
+    --series-1: #3987e5;
+    --series-1-track: #1b3f6e;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --pos: #2fb82f;
+    --neg: #e66767;
+    --btn-bg: #f0efec;
+    --btn-ink: #0b0b0b;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1a1a19;
+  --side: #131312;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #a09f97;
+  --border: rgba(255, 255, 255, 0.1);
+  --fill: rgba(255, 255, 255, 0.06);
+  --fill-strong: rgba(255, 255, 255, 0.1);
+  --grid: #2c2c2a;
+  --axis: #44443f;
+  --quiet-line: #77766f;
+  --series-1: #3987e5;
+  --series-1-track: #1b3f6e;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --pos: #2fb82f;
+  --neg: #e66767;
+  --btn-bg: #f0efec;
+  --btn-ink: #0b0b0b;
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--axis) transparent; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font: 13px/1.45 "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  display: grid;
+  grid-template-rows: 32px minmax(0, 1fr);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Stand-in for the native Windows title bar. */
+.titlebar { display: flex; align-items: center; gap: 8px; padding-left: 10px; background: var(--side); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--ink-2); user-select: none; }
+.titlebar img { width: 16px; height: 16px; }
+.titlebar .controls { margin-left: auto; display: flex; height: 100%; }
+.titlebar .controls span { width: 46px; display: grid; place-items: center; }
+.titlebar .controls svg { width: 10px; height: 10px; stroke: var(--ink-2); stroke-width: 1; fill: none; }
+
+.app { display: grid; grid-template-columns: 296px minmax(0, 1fr); min-height: 0; }
+
+/* Sidebar: folder, dashboards, then the conversation for the open dashboard. */
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--border); }
+.folder { display: flex; align-items: center; gap: 10px; margin: 8px 8px 2px; padding: 8px; border-radius: 6px; text-align: left; }
+.folder:hover, .row:hover, .follow button:hover { background: var(--fill); }
+.folder b { display: block; font-weight: 600; }
+.folder small { display: block; font-size: 12px; color: var(--ink-3); }
+.folder .i:last-child { margin-left: auto; color: var(--ink-3); }
+.row { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); margin: 0 8px; padding: 6px 8px; border-radius: 6px; color: var(--ink-2); text-align: left; }
+.row.active { background: var(--fill-strong); color: var(--ink); font-weight: 500; }
+.row kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--ink-3); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; }
+.label { display: flex; align-items: center; margin: 14px 16px 4px; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.label button { margin-left: auto; padding: 2px; border-radius: 4px; }
+.label button:hover { background: var(--fill); }
+.rule { height: 1px; margin: 12px 0 0; background: var(--border); }
+
+.thread { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; }
+.ask { padding: 8px 10px; border-radius: 8px; background: var(--fill-strong); }
+.answer { margin: 10px 0 4px; color: var(--ink-2); }
+.answer strong { color: var(--ink); font-weight: 600; }
+.meta { font-size: 12px; color: var(--ink-3); }
+.follow { margin-top: 16px; }
+.follow p { margin: 0 0 4px; font-size: 12px; color: var(--ink-3); }
+.follow button { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; border-radius: 6px; text-align: left; color: var(--ink); }
+
+.composer { margin: 0 12px 12px; padding: 10px 10px 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.composer .ph { color: var(--ink-3); min-height: 38px; }
+.composer .bar { display: flex; align-items: center; font-size: 12px; color: var(--ink-3); }
+.send { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; background: var(--btn-bg); color: var(--btn-ink); display: grid; place-items: center; }
+
+/* Dashboard */
+.main { overflow: auto; min-width: 0; }
+.page { max-width: 1128px; margin: 0 auto; padding: 26px 32px 56px; }
+.head { display: flex; align-items: flex-start; gap: 16px; }
+h1 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; letter-spacing: -0.012em; }
+.head .meta { margin-top: 2px; }
+.actions { margin-left: auto; display: flex; gap: 6px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; font-weight: 500; }
+.btn:hover { background: var(--fill); }
+.btn.icon { width: 30px; padding: 0; justify-content: center; }
+.finding { max-width: 760px; margin: 18px 0 0; font-size: 15px; line-height: 1.6; }
+.finding strong { font-weight: 600; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 22px; border: 1px solid var(--border); border-radius: 8px; }
+.kpi { padding: 14px 16px 13px; min-width: 0; }
+.kpi + .kpi { border-left: 1px solid var(--border); }
+.kpi .name { font-size: 12px; color: var(--ink-2); }
+.kpi .line { display: flex; align-items: flex-end; gap: 10px; margin-top: 4px; min-height: 33px; }
+.kpi .value { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; }
+.kpi .trend { margin-left: auto; padding-bottom: 4px; }
+.kpi .trend svg { display: block; }
+.kpi .delta { margin-top: 4px; font-size: 12px; color: var(--ink-3); }
+.up { color: var(--pos); font-weight: 500; }
+.down { color: var(--neg); font-weight: 500; }
+.meter { width: 84px; height: 6px; border-radius: 3px; background: var(--series-1-track); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--series-1); }
+
+.panel { margin-top: 16px; border: 1px solid var(--border); border-radius: 8px; min-width: 0; }
+.panel > header { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px 0; }
+.panel h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.panel header .meta { margin-top: 1px; }
+.panel .more { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; color: var(--ink-3); }
+.panel .more:hover { background: var(--fill); color: var(--ink); }
+.legend { margin-left: auto; display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); padding-top: 2px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 0; border-top: 2px solid var(--series-1); }
+.legend i.plan { border-top: 2px dashed var(--quiet-line); }
+.legend i.sw { width: 8px; height: 8px; border: 0; border-radius: 2px; }
+.legend + .more { margin-left: 4px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+
+.chart { position: relative; padding: 8px 6px 8px 8px; }
+.chart svg { display: block; }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .axisline { stroke: var(--axis); stroke-width: 1; }
+.chart text { font-size: 11px; fill: var(--ink-3); font-variant-numeric: tabular-nums; }
+.chart text.end { font-size: 12px; fill: var(--ink-2); }
+.chart text.end tspan { fill: var(--ink); font-weight: 600; }
+.chart .rev { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .plan { fill: none; stroke: var(--quiet-line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.chart .dot { fill: var(--series-1); stroke: var(--bg); stroke-width: 2; }
+.chart .dot.p { fill: var(--quiet-line); }
+.chart .cross { stroke: var(--axis); stroke-width: 1; }
+.chart .hover { visibility: hidden; }
+.chart .band { fill: transparent; }
+.chart .band:hover { fill: var(--fill); }
+.tip { position: absolute; top: 0; left: 0; min-width: 168px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1); font-size: 12px; pointer-events: none; visibility: hidden; }
+.tip b { display: block; margin-bottom: 4px; font-weight: 600; }
+.tip div { display: flex; gap: 8px; color: var(--ink-2); }
+.tip div span:last-child { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tip em { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); font-style: normal; color: var(--ink-3); }
+
+.bars { padding: 10px 16px 14px; }
+.bars .item { padding: 7px 0 9px; }
+.bars .top { display: flex; align-items: baseline; gap: 8px; }
+.bars .top span:nth-child(2) { margin-left: auto; font-weight: 500; }
+.bars .top span:nth-child(3) { width: 44px; text-align: right; color: var(--ink-3); font-size: 12px; }
+.bars .bar { height: 6px; margin-top: 6px; border-radius: 0 3px 3px 0; background: var(--series-1); }
+
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+th, td { padding: 9px 16px; text-align: left; white-space: nowrap; }
+th { font-size: 12px; font-weight: 500; color: var(--ink-3); border-bottom: 1px solid var(--border); }
+td { border-top: 1px solid var(--border); }
+tr:first-child td { border-top: 0; }
+th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; }
+td.muted { color: var(--ink-2); }
+tbody tr:hover { background: var(--fill); }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi:nth-child(3) { border-left: 0; }
+  .kpi:nth-child(n + 3) { border-top: 1px solid var(--border); }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .page { padding: 20px 16px 40px; }
+}
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <img src="../public/plumo-icon.png" alt="">
+  <span>Plumo</span>
+  <div class="controls" aria-hidden="true">
+    <span><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></span>
+    <span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></span>
+    <span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></span>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="side">
+    <button class="folder">
+      <svg class="i" viewBox="0 0 24 24"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"/></svg>
+      <span><b>Sales data</b><small class="num">3 files · 14,448 rows</small></span>
+      <svg class="i" viewBox="0 0 24 24"><path d="M8 9l4-4l4 4M16 15l-4 4l-4-4"/></svg>
+    </button>
+    <button class="row">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M21 21l-6-6"/></svg>
+      Search <kbd>Ctrl K</kbd>
+    </button>
+
+    <div class="label">Dashboards
+      <button aria-label="New dashboard"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <button class="row active">Revenue and growth</button>
+    <button class="row">Operations</button>
+    <button class="row">Store performance</button>
+    <div class="rule"></div>
+
+    <div class="thread">
+      <div class="ask">Show revenue, growth and targets</div>
+      <p class="answer">Built from 3 tables. Revenue finished <strong>4% under plan</strong>, with the widest gaps in January and December.</p>
+      <div class="meta num">6 charts · 3.2 s · ChatGPT</div>
+
+      <div class="follow">
+        <p>Ask next</p>
+        <button>Which region missed its plan by most?</button>
+        <button>Break revenue down by channel and month</button>
+        <button>Show the ten best-selling products</button>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="ph">Ask for a change</div>
+      <div class="bar">
+        <span>ChatGPT</span>
+        <button class="send" aria-label="Send"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6l6 6"/></svg></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1>Revenue and growth</h1>
+          <div class="meta">Sales data · January to December 2024 · updated 4 minutes ago</div>
+        </div>
+        <div class="actions">
+          <button class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M20 11A8.1 8.1 0 0 0 4.5 9M4 5v4h4M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg>Refresh</button>
+          <button class="btn"><svg class="i" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 11l5 5l5-5M12 4v12"/></svg>Export</button>
+          <button class="btn icon" id="theme" aria-label="Switch between light and dark"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 17a5 5 0 0 0 0-10v10"/></svg></button>
+        </div>
+      </div>
+
+      <p class="finding">Revenue reached <strong>$1.25M</strong> in 2024, 96% of the $1.30M plan. The second half brought in $719.5K, 36% more than the first, and three months beat plan: May, July and September. The widest gaps were in January and December.</p>
+
+      <section class="kpis">
+        <div class="kpi">
+          <div class="name">Revenue</div>
+          <div class="line"><div class="value">$1,248,600</div><div class="trend" data-spark="73,79.5,82.4,90.1,103.2,100.9,108.6,104.3,116.2,112.8,130,147.6"></div></div>
+          <div class="delta"><span class="up">+18.2%</span> vs 2023</div>
+        </div>
+        <div class="kpi">
+          <div class="name">Plan attainment</div>
+          <div class="line"><div class="value">96.0%</div><div class="trend" style="padding-bottom:12px"><div class="meter" role="img" aria-label="96 percent of plan"><i style="width:96%"></i></div></div></div>
+          <div class="delta"><span class="down">$51,400</span> short of $1.30M</div>
+        </div>
+        <div class="kpi">
+          <div class="name">Orders</div>
+          <div class="line"><div class="value">12,480</div><div class="trend" data-spark="780,830,850,930,1040,1010,1080,1050,1150,1120,1310,1330"></div></div>
+          <div class="delta"><span class="up">+9.4%</span> vs 2023</div>
+        </div>
+        <div class="kpi">
+          <div class="name">Average order</div>
+          <div class="line"><div class="value">$100.05</div><div class="trend" data-spark="93.6,95.8,96.9,96.9,99.2,99.9,100.6,99.3,101,100.7,99.2,111"></div></div>
+          <div class="delta"><span class="up">+8.1%</span> vs 2023</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header>
+          <div><h2>Revenue against plan</h2><div class="meta">Monthly, 2024</div></div>
+          <div class="legend"><span><i></i>Revenue</span><span><i class="plan"></i>Plan</span></div>
+          <button class="more" aria-label="Chart options"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+        </header>
+        <div class="chart" id="line"><div class="tip" id="tip"></div></div>
+      </section>
+
+      <div class="cols">
+        <section class="panel">
+          <header>
+            <div><h2>Revenue by region</h2><div class="meta">Share of 2024 revenue</div></div>
+            <button class="more" aria-label="Chart options"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+          </header>
+          <div class="bars num">
+            <div class="item"><div class="top"><span>North</span><span>$418,260</span><span>33.5%</span></div><div class="bar" style="width:100%"></div></div>
+            <div class="item"><div class="top"><span>South</span><span>$324,636</span><span>26.0%</span></div><div class="bar" style="width:77.6%"></div></div>
+            <div class="item"><div class="top"><span>East</span><span>$287,178</span><span>23.0%</span></div><div class="bar" style="width:68.7%"></div></div>
+            <div class="item"><div class="top"><span>West</span><span>$218,526</span><span>17.5%</span></div><div class="bar" style="width:52.2%"></div></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <header>
+            <div><h2>Revenue by channel</h2><div class="meta">Monthly, 2024</div></div>
+            <div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>Online</span><span><i class="sw" style="background:var(--series-2)"></i>Retail</span><span><i class="sw" style="background:var(--series-3)"></i>Wholesale</span></div>
+            <button class="more" aria-label="Chart options"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+          </header>
+          <div class="chart" id="stack"><div class="tip" id="tip2"></div></div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <header>
+          <div><h2>Best-selling products</h2><div class="meta">Top 5 by revenue, 2024</div></div>
+          <button class="more" aria-label="Table options"><svg class="i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+        </header>
+        <table>
+          <thead><tr><th>Product</th><th>Category</th><th class="r">Units</th><th class="r">Revenue</th><th class="r">vs 2023</th></tr></thead>
+          <tbody>
+            <tr><td>Trail Runner 2</td><td class="muted">Footwear</td><td class="r">2,140</td><td class="r">$192,600</td><td class="r up">+24.1%</td></tr>
+            <tr><td>Summit Jacket</td><td class="muted">Outerwear</td><td class="r">1,015</td><td class="r">$162,400</td><td class="r up">+12.8%</td></tr>
+            <tr><td>Daypack 22L</td><td class="muted">Bags</td><td class="r">2,480</td><td class="r">$148,800</td><td class="r up">+6.3%</td></tr>
+            <tr><td>Merino Base Layer</td><td class="muted">Apparel</td><td class="r">2,210</td><td class="r">$110,500</td><td class="r down">−3.4%</td></tr>
+            <tr><td>Ridge Boots</td><td class="muted">Footwear</td><td class="r">620</td><td class="r">$105,400</td><td class="r up">+17.9%</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const REV = [73.0, 79.5, 82.4, 90.1, 103.2, 100.9, 108.6, 104.3, 116.2, 112.8, 130.0, 147.6];
+const PLAN = [82, 86, 90, 94, 100, 104, 106, 110, 114, 120, 138, 156];
+const k = (v) => '$' + (Number.isInteger(v) ? v : v.toFixed(1)) + 'K';
+
+function drawLine() {
+  const el = document.getElementById('line');
+  const tip = document.getElementById('tip');
+  el.querySelector('svg')?.remove();
+  const W = el.clientWidth - 14, H = 290;
+  const m = { l: 46, r: 118, t: 16, b: 28 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, lo = 60, hi = 160;
+  const x = (i) => m.l + (iw * i) / 11;
+  const y = (v) => m.t + ih * (1 - (v - lo) / (hi - lo));
+  const path = (a) => a.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join('');
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Monthly revenue against plan for 2024. Revenue ends at $147.6K in December, plan at $156K.">`;
+  for (let t = lo; t <= hi; t += 20) {
+    s += `<line class="${t === lo ? 'axisline' : 'gridline'}" x1="${m.l}" x2="${m.l + iw}" y1="${y(t)}" y2="${y(t)}"/>`;
+    s += `<text x="${m.l - 10}" y="${y(t) + 4}" text-anchor="end">$${t}K</text>`;
+  }
+  MONTHS.forEach((name, i) => { s += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${name}</text>`; });
+  s += `<path class="plan" d="${path(PLAN)}"/><path class="rev" d="${path(REV)}"/>`;
+  s += `<circle class="dot p" cx="${x(11)}" cy="${y(PLAN[11])}" r="4"/><circle class="dot" cx="${x(11)}" cy="${y(REV[11])}" r="4"/>`;
+  s += `<text class="end" x="${x(11) + 12}" y="${y(PLAN[11]) + 4}">Plan <tspan>${k(PLAN[11])}</tspan></text>`;
+  s += `<text class="end" x="${x(11) + 12}" y="${y(REV[11]) + 4}">Revenue <tspan>${k(REV[11])}</tspan></text>`;
+  s += `<g class="hover"><line class="cross" y1="${m.t}" y2="${m.t + ih}"/><circle class="dot p" r="4"/><circle class="dot" r="4"/></g>`;
+  s += `<rect x="${m.l - 8}" y="${m.t}" width="${iw + 16}" height="${ih}" fill="transparent"/></svg>`;
+  el.insertAdjacentHTML('afterbegin', s);
+
+  const svg = el.querySelector('svg');
+  const hover = svg.querySelector('.hover');
+  const [cross, dotPlan, dotRev] = hover.children;
+  svg.querySelector('rect').addEventListener('mousemove', (e) => {
+    const box = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(11, Math.round(((e.clientX - box.left - m.l) / iw) * 11)));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i));
+    dotPlan.setAttribute('cx', x(i)); dotPlan.setAttribute('cy', y(PLAN[i]));
+    dotRev.setAttribute('cx', x(i)); dotRev.setAttribute('cy', y(REV[i]));
+    hover.style.visibility = 'visible';
+    const gap = REV[i] - PLAN[i];
+    tip.innerHTML = `<b>${FULL[i]} 2024</b><div><span>Revenue</span><span>${k(REV[i])}</span></div><div><span>Plan</span><span>${k(PLAN[i])}</span></div><em>${k(Math.abs(Math.round(gap * 10) / 10))} ${gap >= 0 ? 'over' : 'under'} plan</em>`;
+    const left = x(i) + 8 + 16 + 176 > W ? x(i) - 176 : x(i) + 24;
+    tip.style.transform = `translate(${left}px, ${Math.min(y(REV[i]), y(PLAN[i])) + 4}px)`;
+    tip.style.visibility = 'visible';
+  });
+  svg.querySelector('rect').addEventListener('mouseleave', () => { hover.style.visibility = 'hidden'; tip.style.visibility = 'hidden'; });
+}
+
+const SHARE = [[0.48, 0.37], [0.49, 0.37], [0.49, 0.36], [0.5, 0.36], [0.51, 0.35], [0.51, 0.35], [0.52, 0.34], [0.52, 0.34], [0.53, 0.33], [0.53, 0.33], [0.54, 0.33], [0.55, 0.32]];
+const CHANNELS = ['Online', 'Retail', 'Wholesale'];
+
+function drawStack() {
+  const el = document.getElementById('stack');
+  const tip = document.getElementById('tip2');
+  el.querySelector('svg')?.remove();
+  const W = el.clientWidth - 14, H = 222;
+  const m = { l: 46, r: 8, t: 12, b: 28 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b, hi = 160;
+  const band = iw / 12, bw = Math.min(24, band * 0.62);
+  const y = (v) => m.t + ih * (1 - v / hi);
+  const parts = REV.map((v, i) => { const a = v * SHARE[i][0], b = v * SHARE[i][1]; return [a, b, v - a - b]; });
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Monthly revenue by channel for 2024. Online grows from 48% to 55% of revenue.">`;
+  for (let t = 0; t <= hi; t += 40) {
+    s += `<line class="${t ? 'gridline' : 'axisline'}" x1="${m.l}" x2="${m.l + iw}" y1="${y(t)}" y2="${y(t)}"/>`;
+    s += `<text x="${m.l - 10}" y="${y(t) + 4}" text-anchor="end">${t ? '$' + t + 'K' : '0'}</text>`;
+  }
+  parts.forEach((p, i) => {
+    const x0 = m.l + band * i + (band - bw) / 2;
+    s += `<rect class="band" data-i="${i}" x="${m.l + band * i}" y="${m.t}" width="${band}" height="${ih}"/>`;
+    let sum = 0;
+    p.forEach((v, n) => {
+      const bottom = y(sum), top = y(sum + v) + (n < 2 ? 2 : 0);
+      sum += v;
+      const fill = `fill="var(--series-${n + 1})" pointer-events="none"`;
+      s += n < 2
+        ? `<rect ${fill} x="${x0}" y="${top}" width="${bw}" height="${bottom - top}"/>`
+        : `<path ${fill} d="M${x0} ${bottom}V${top + 4}Q${x0} ${top} ${x0 + 4} ${top}H${x0 + bw - 4}Q${x0 + bw} ${top} ${x0 + bw} ${top + 4}V${bottom}Z"/>`;
+    });
+    s += `<text x="${x0 + bw / 2}" y="${H - 8}" text-anchor="middle">${MONTHS[i]}</text>`;
+  });
+  s += '</svg>';
+  el.insertAdjacentHTML('afterbegin', s);
+  el.querySelectorAll('.band').forEach((r) => {
+    r.addEventListener('mouseenter', () => {
+      const i = +r.dataset.i;
+      tip.innerHTML = `<b>${FULL[i]} 2024</b>` + parts[i].map((v, n) => `<div><span>${CHANNELS[n]}</span><span>${k(Math.round(v * 10) / 10)}</span></div>`).join('') + `<em>Total ${k(REV[i])}</em>`;
+      const cx = m.l + band * (i + 0.5);
+      tip.style.transform = `translate(${cx + 200 > W ? cx - 190 : cx + 26}px, ${m.t + 8}px)`;
+      tip.style.visibility = 'visible';
+    });
+    r.addEventListener('mouseleave', () => { tip.style.visibility = 'hidden'; });
+  });
+}
+
+function drawSparks() {
+  document.querySelectorAll('[data-spark]').forEach((el) => {
+    const d = el.dataset.spark.split(',').map(Number);
+    const W = 84, H = 28, lo = Math.min(...d), hi = Math.max(...d);
+    const x = (i) => 3 + ((W - 8) * i) / (d.length - 1);
+    const y = (v) => 4 + (H - 8) * (1 - (v - lo) / (hi - lo || 1));
+    const pts = d.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
+    el.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--quiet-line)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(d.length - 1)}" cy="${y(d[d.length - 1])}" r="3" fill="var(--series-1)" stroke="var(--bg)" stroke-width="1.5"/></svg>`;
+  });
+}
+
+document.getElementById('theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark';
+});
+drawLine();
+drawStack();
+drawSparks();
+addEventListener('resize', () => { drawLine(); drawStack(); });
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// JSON shapes from the Rust backend. See docs/ui-contract.md and docs/dashboard-spec-v2.md.
+// JSON shapes from the Rust backend. See docs/ui-contract.md and docs/dashboard-spec-v3.md.
 
 export type ProviderKind = 'codex' | 'claude';
 
@@ -68,7 +68,6 @@ export interface QueryResult {
   truncated: boolean;
 }
 
-export type Theme = 'paper' | 'lime' | 'midnight';
 export type WidgetKind =
   | 'kpi'
   | 'hero'
@@ -81,6 +80,8 @@ export type WidgetKind =
   | 'donut'
   | 'list'
   | 'scatter'
+  | 'heatmap'
+  | 'histogram'
   | 'table';
 export type ValueFormat = 'auto' | 'integer' | 'decimal' | 'percent' | 'currency';
 export type WidgetSize = 'sm' | 'md' | 'lg' | 'full';
@@ -92,6 +93,11 @@ export interface Widget {
   title: string;
   subtitle: string | null;
   sql: string;
+  /**
+   * kpi only: a second SELECT returning the value over time, oldest first
+   * (column 1 = period, column 2 = number). Drawn as the sparkline beside the figure.
+   */
+  trend_sql: string | null;
   x: string | null;
   y: string[];
   series: string | null;
@@ -108,7 +114,6 @@ export interface Widget {
 export interface DashboardSpec {
   title: string;
   summary: string;
-  theme: Theme;
   widgets: Widget[];
   /** Three short follow-up questions the model suggests, answerable from this data. */
   followups: string[];
@@ -128,6 +133,8 @@ export interface DashboardDoc {
 export interface WidgetData {
   id: string;
   result: QueryResult | null;
+  /** Result of the widget's trend_sql, or null when it has none or the query failed. */
+  trend: QueryResult | null;
   error: string | null;
 }
 export interface DashboardView {

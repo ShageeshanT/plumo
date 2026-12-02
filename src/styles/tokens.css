@@ -1,0 +1,178 @@
+/*
+ * Plumo design tokens. Every colour, radius and type size in the app comes from here.
+ * The reference for how they are used is design/sample-dashboard.html.
+ *
+ * Dark values are declared twice on purpose: the media query follows the system,
+ * and [data-theme] is the user's own choice, which wins in both directions.
+ */
+:root {
+  color-scheme: light;
+
+  --font: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+
+  /* Type scale. 13px is the body size; nothing in the app is larger than 24px. */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text: 13px;
+  --text-md: 15px;
+  --text-lg: 20px;
+  --text-figure: 24px;
+
+  /* Radii. Panels and inputs 8, buttons and rows 6, small chips 4, dialogs 12. */
+  --r-sm: 4px;
+  --r: 6px;
+  --r-lg: 8px;
+  --r-xl: 12px;
+
+  --fast: 120ms;
+  --slow: 180ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Surfaces and ink */
+  --bg: #fcfcfb;
+  --side: #f4f4f1;
+  --raised: #ffffff;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-3: #6b6a65;
+  --border: rgba(11, 11, 11, 0.1);
+  --border-strong: rgba(11, 11, 11, 0.18);
+  --fill: rgba(11, 11, 11, 0.05);
+  --fill-strong: rgba(11, 11, 11, 0.08);
+  --overlay: rgba(11, 11, 11, 0.32);
+  --shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --focus: #2a78d6;
+
+  /* The one solid button style: ink on paper. */
+  --btn-bg: #0b0b0b;
+  --btn-ink: #ffffff;
+
+  /* Status text */
+  --pos: #006300;
+  --neg: #b42a2a;
+  --warn: #8a5a00;
+  --neg-fill: rgba(180, 42, 42, 0.08);
+  --warn-fill: rgba(237, 161, 0, 0.14);
+
+  /* Chart chrome */
+  --grid: #e7e6e0;
+  --axis: #c3c2b7;
+  --quiet-line: #a3a29b;
+
+  /* Categorical series, always assigned in this order, never cycled. */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
+  --series-other: #a3a29b;
+
+  /* Series 1 at lower emphasis: the bars around a highlighted bar, a meter's track. */
+  --series-1-soft: #b7d3f6;
+  --series-1-track: #cde2fb;
+
+  /* One-hue ramp for magnitude (heatmap), lowest to highest. */
+  --seq-1: #cde2fb;
+  --seq-2: #9ec5f4;
+  --seq-3: #6da7ec;
+  --seq-4: #3987e5;
+  --seq-5: #1c5cab;
+  --seq-6: #0d366b;
+  --seq-empty: #f0efec;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #1a1a19;
+    --side: #131312;
+    --raised: #232321;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --ink-3: #a09f97;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.2);
+    --fill: rgba(255, 255, 255, 0.06);
+    --fill-strong: rgba(255, 255, 255, 0.1);
+    --overlay: rgba(0, 0, 0, 0.55);
+    --shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
+    --focus: #3987e5;
+    --btn-bg: #f0efec;
+    --btn-ink: #0b0b0b;
+    --pos: #2fb82f;
+    --neg: #e66767;
+    --warn: #e0a22a;
+    --neg-fill: rgba(230, 103, 103, 0.12);
+    --warn-fill: rgba(250, 178, 25, 0.12);
+    --grid: #2c2c2a;
+    --axis: #44443f;
+    --quiet-line: #77766f;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --series-4: #c98500;
+    --series-5: #d55181;
+    --series-6: #0ca30c;
+    --series-7: #9085e9;
+    --series-8: #e66767;
+    --series-other: #77766f;
+    --series-1-soft: #1f4a80;
+    --series-1-track: #1b3f6e;
+    --seq-1: #14365c;
+    --seq-2: #184f95;
+    --seq-3: #256abf;
+    --seq-4: #3987e5;
+    --seq-5: #6da7ec;
+    --seq-6: #b7d3f6;
+    --seq-empty: #232321;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1a1a19;
+  --side: #131312;
+  --raised: #232321;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #a09f97;
+  --border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --fill: rgba(255, 255, 255, 0.06);
+  --fill-strong: rgba(255, 255, 255, 0.1);
+  --overlay: rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 8px 28px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --focus: #3987e5;
+  --btn-bg: #f0efec;
+  --btn-ink: #0b0b0b;
+  --pos: #2fb82f;
+  --neg: #e66767;
+  --warn: #e0a22a;
+  --neg-fill: rgba(230, 103, 103, 0.12);
+  --warn-fill: rgba(250, 178, 25, 0.12);
+  --grid: #2c2c2a;
+  --axis: #44443f;
+  --quiet-line: #77766f;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #0ca30c;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+  --series-other: #77766f;
+  --series-1-soft: #1f4a80;
+  --series-1-track: #1b3f6e;
+  --seq-1: #14365c;
+  --seq-2: #184f95;
+  --seq-3: #256abf;
+  --seq-4: #3987e5;
+  --seq-5: #6da7ec;
+  --seq-6: #b7d3f6;
+  --seq-empty: #232321;
+}
