@@ -6,7 +6,7 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::providers::claude::DEFAULT_MODEL;
-use crate::providers::ProviderKind;
+use crate::providers::{ExternalModel, ProviderKind};
 use crate::spec::DashboardSpec;
 use crate::util;
 
@@ -26,6 +26,12 @@ pub struct Settings {
     pub recent_folders: Vec<String>,
     #[serde(default)]
     pub pinned_dashboards: Vec<String>,
+    /// The Ollama or LM Studio model used when `provider` is External.
+    #[serde(default)]
+    pub external: Option<ExternalModel>,
+    /// The first-run "set up private AI" prompt was answered.
+    #[serde(default)]
+    pub local_prompt_dismissed: bool,
 }
 
 impl Default for Settings {
@@ -38,6 +44,8 @@ impl Default for Settings {
             last_folder: None,
             recent_folders: Vec::new(),
             pinned_dashboards: Vec::new(),
+            external: None,
+            local_prompt_dismissed: false,
         }
     }
 }
@@ -267,6 +275,33 @@ mod tests {
             "id": "old", "title": "Original", "question": "q", "updated_ms": 2, "widgets": 0
         })).unwrap();
         assert!(!meta.pinned && !meta.can_undo);
+    }
+
+    #[test]
+    fn settings_from_before_the_private_ai_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().to_path_buf()).unwrap();
+        let old = r#"{"provider":"codex","claude_model":"claude-opus-5-5","codex_model":null,
+            "share_samples":true,"last_folder":"C:/data","recent_folders":["C:/data"],"pinned_dashboards":["a"]}"#;
+        std::fs::write(dir.path().join("settings.json"), old).unwrap();
+        let settings = store.load_settings();
+        assert_eq!(settings.provider, Some(ProviderKind::Codex));
+        assert_eq!(settings.pinned_dashboards, vec!["a"]);
+        assert!(settings.external.is_none() && !settings.local_prompt_dismissed);
+
+        let new = r#"{"provider":"external","local_prompt_dismissed":true,"external":{"kind":"ollama",
+            "base_url":"http://127.0.0.1:11434/v1","model":"llama3.2:3b","label":"Ollama · llama3.2:3b"}}"#;
+        std::fs::write(dir.path().join("settings.json"), new).unwrap();
+        let settings = store.load_settings();
+        assert_eq!(settings.provider, Some(ProviderKind::External));
+        assert_eq!(settings.external.as_ref().unwrap().model, "llama3.2:3b");
+        assert!(settings.local_prompt_dismissed);
+        store.save_settings(&settings).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.path().join("settings.json")).unwrap()).unwrap();
+        assert_eq!(json["external"]["kind"], "ollama");
+        assert_eq!(json["provider"], "external");
+        let local: Settings = serde_json::from_str(r#"{"provider":"local"}"#).unwrap();
+        assert_eq!(local.provider, Some(ProviderKind::Local));
     }
 
     #[test]

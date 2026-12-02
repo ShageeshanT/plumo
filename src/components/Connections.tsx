@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { command, onEvent, openLink } from '../api';
-import { Button, Dialog, Note, Segmented, Switch, useTheme, type SegmentedOption, type ThemeMode } from '../ui';
+import {
+  Button,
+  Dialog,
+  Note,
+  Segmented,
+  Switch,
+  useTheme,
+  type SegmentedOption,
+  type ThemeMode,
+} from '../ui';
 import type { ConnectionStatus, Settings } from '../types';
 import type { LocalAi } from './local/useLocalAi';
 import { ChatGptConnection } from './surfaces/ChatGptConnection';
@@ -127,7 +136,9 @@ export function Connections({
     });
 
   const errorIn = (section: 'local' | 'other' | 'choice') =>
-    error && (SECTION_OF[error.action] ?? 'other') === section ? <Note tone="error">{error.message}</Note> : null;
+    error && (SECTION_OF[error.action] ?? 'other') === section ? (
+      <Note tone="error">{error.message}</Note>
+    ) : null;
 
   return (
     <Dialog
@@ -149,7 +160,12 @@ export function Connections({
         action={
           <>
             <span aria-live="polite">{detected}</span>
-            <Button size="sm" loading={busy === 'detect'} disabled={!!busy && busy !== 'detect'} onClick={detect}>
+            <Button
+              size="sm"
+              loading={busy === 'detect'}
+              disabled={!!busy && busy !== 'detect'}
+              onClick={detect}
+            >
               Detect
             </Button>
           </>

@@ -24,16 +24,7 @@ interface ComposerProps {
 }
 
 /** The question box at the foot of the sidebar. Enter sends, Shift+Enter adds a line. */
-export function Composer({
-  ref,
-  draftKey,
-  placeholder,
-  ai,
-  disabled,
-  busy,
-  onSend,
-  onAi,
-}: ComposerProps) {
+export function Composer({ ref, draftKey, placeholder, ai, disabled, busy, onSend, onAi }: ComposerProps) {
   // The textarea stays mounted across dashboards (it may hold focus); only the draft resets.
   const [draft, setDraft] = useState({ key: draftKey, text: '' });
   const text = draft.key === draftKey ? draft.text : '';

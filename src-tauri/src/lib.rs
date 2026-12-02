@@ -4,6 +4,7 @@ mod commands;
 mod engine;
 mod excel;
 mod generate;
+mod local;
 mod prompt;
 mod providers;
 mod smallplan;
@@ -48,7 +49,19 @@ pub fn run() {
             commands::pin_dashboard,
             commands::save_text_file,
             commands::watch_folder,
+            commands::local_status,
+            commands::install_local,
+            commands::cancel_local_install,
+            commands::remove_local,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Plumo");
+        .build(tauri::generate_context!())
+        .expect("error while starting Plumo")
+        .run(|app, event| {
+            // The private AI's engine must not outlive Plumo.
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<commands::AppState>() {
+                    state.local.stop_now();
+                }
+            }
+        });
 }

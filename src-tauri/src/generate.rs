@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Result};
 use serde::Serialize;
 
-use crate::engine::{Engine, QueryResult, MAX_RESULT_ROWS};
+use crate::engine::{Engine, QueryResult, TableInfo, MAX_RESULT_ROWS};
+use crate::local::{self, LocalAi};
+use crate::providers::{self, ExternalModel, ProviderKind, Request, Turn};
+use crate::smallplan::{self, Ask};
 use crate::prompt;
-use crate::providers::{self, ProviderKind, Request, Turn};
 use crate::spec::{self, DashboardSpec};
 use crate::store::{DashboardDoc, Settings};
 use crate::util;
@@ -95,9 +97,13 @@ pub struct Job<'a> {
     /// The dashboard being changed, for a follow-up request.
     pub base: Option<DashboardDoc>,
     pub work_root: &'a std::path::Path,
+    /// The Ollama or LM Studio model, when `provider` is External.
+    pub external: Option<ExternalModel>,
+    /// The private AI, when `provider` is Local.
+    pub local: Option<&'a LocalAi>,
 }
 
-pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardView> {
+pub async fn build(job: Job<'_>, progress: impl Fn(String) + Send + Sync) -> Result<DashboardView> {
     let started = Instant::now();
     let question = job.question.trim();
     if question.is_empty() {
@@ -111,6 +117,10 @@ pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardV
     };
     if tables.is_empty() {
         bail!("No data files were found in this folder. Plumo reads CSV, Excel, Parquet and JSON files.");
+    }
+
+    if matches!(job.provider, ProviderKind::Local | ProviderKind::External) {
+        return build_small(job, &tables, folder, question, started, &progress).await;
     }
 
     let catalog = prompt::catalog(&tables, job.settings.share_samples);
@@ -203,8 +213,24 @@ pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardV
         }
     }
 
+    finish(job.base, job.provider, label.to_string(), question, folder, spec, data, Vec::new(), started)
+}
+
+/// Leaves out widgets whose query failed (saying so), and makes the dashboard
+/// document: a new one, or the next version of `base`.
+#[allow(clippy::too_many_arguments)]
+fn finish(
+    base: Option<DashboardDoc>,
+    provider: ProviderKind,
+    label: String,
+    question: &str,
+    folder: String,
+    mut spec: DashboardSpec,
+    data: Vec<WidgetData>,
+    mut notes: Vec<String>,
+    started: Instant,
+) -> Result<DashboardView> {
     // Leave out widgets that still fail, and say so.
-    let mut notes = Vec::new();
     let mut kept_widgets = Vec::new();
     let mut kept_data = Vec::new();
     for (widget, datum) in spec.widgets.into_iter().zip(data) {
@@ -217,18 +243,18 @@ pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardV
         }
     }
     if kept_widgets.is_empty() {
-        let reason = notes.first().cloned().unwrap_or_default();
+        let reason = notes.iter().find(|n| n.starts_with("Left out")).or(notes.first()).cloned().unwrap_or_default();
         bail!("None of the widgets could be drawn. {reason}");
     }
     spec.widgets = kept_widgets;
 
     let now = util::now_ms();
-    let doc = match job.base {
+    let doc = match base {
         Some(mut base) => {
             base.remember_spec();
             base.history.push(question.to_string());
             base.updated_ms = now;
-            base.provider = format!("{:?}", job.provider).to_lowercase();
+            base.provider = format!("{provider:?}").to_lowercase();
             base.spec = spec;
             base
         }
@@ -237,7 +263,7 @@ pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardV
             folder,
             question: question.to_string(),
             history: Vec::new(),
-            provider: format!("{:?}", job.provider).to_lowercase(),
+            provider: format!("{provider:?}").to_lowercase(),
             created_ms: now,
             updated_ms: now,
             spec,
@@ -248,10 +274,70 @@ pub async fn build(job: Job<'_>, progress: impl Fn(String)) -> Result<DashboardV
     Ok(DashboardView {
         doc,
         data: kept_data,
-        provider_label: label.to_string(),
+        provider_label: label,
         elapsed_ms: started.elapsed().as_millis() as u64,
         notes,
     })
+}
+
+/// The private AI or an Ollama/LM Studio model: the small-model planner picks
+/// from a menu and writes every query itself.
+async fn build_small(
+    job: Job<'_>,
+    tables: &[TableInfo],
+    folder: String,
+    question: &str,
+    started: Instant,
+    progress: &(dyn Fn(String) + Send + Sync),
+) -> Result<DashboardView> {
+    let provider = job.provider;
+    let label = provider.display_name(job.external.as_ref());
+    let local = job.local;
+    let external = job.external.clone();
+    if provider == ProviderKind::Local && local.is_none() {
+        bail!("The private AI isn't available.");
+    }
+    if provider == ProviderKind::External && external.is_none() {
+        bail!("Choose an Ollama or LM Studio model in Settings first.");
+    }
+    let on_start = || progress("Starting the private AI…".to_string());
+    let ask = |ask: Ask| {
+        let external = external.clone();
+        let on_start = &on_start;
+        async move {
+            match (local, external) {
+                (Some(local), None) => {
+                    let retry = Ask {
+                        system: ask.system.clone(),
+                        user: ask.user.clone(),
+                        schema: ask.schema.clone(),
+                        max_tokens: ask.max_tokens,
+                    };
+                    let endpoint = local.ensure_running(on_start).await?;
+                    match local::chat_json(&endpoint.base_url, Some(&endpoint.api_key), local::MODEL_NAME, ask).await {
+                        // The engine stopped mid-answer: start it again and ask once more.
+                        Err(_) if !local.is_running() => {
+                            let endpoint = local.ensure_running(on_start).await?;
+                            local::chat_json(&endpoint.base_url, Some(&endpoint.api_key), local::MODEL_NAME, retry).await
+                        }
+                        other => other,
+                    }
+                }
+                (_, Some(model)) => local::chat_json(&model.base_url, None, &model.model, ask).await,
+                (None, None) => bail!("No AI on this computer is available."),
+            }
+        }
+    };
+
+    let planned = smallplan::build_spec(tables, question, job.base.as_ref().map(|b| &b.spec), ask, progress).await?;
+    let mut spec = planned.spec;
+    spec::normalize(&mut spec);
+    if spec.widgets.is_empty() {
+        bail!("{label} couldn't plan any widgets for this question. Try a more specific question.");
+    }
+    progress(format!("Running {} queries…", spec.widgets.len()));
+    let data = run_widgets(job.engine, &mut spec, true).await?;
+    finish(job.base, provider, label, question, folder, spec, data, planned.notes, started)
 }
 
 #[cfg(test)]
@@ -279,6 +365,8 @@ mod tests {
                 question: "How are sales doing? Show revenue trends, regions and top products.",
                 base: None,
                 work_root: work.path(),
+                external: None,
+                local: None,
             },
             |m| println!("progress: {m}"),
         )
@@ -375,7 +463,12 @@ pub async fn reopen(engine: &SharedEngine, mut doc: DashboardDoc) -> Result<Dash
         .filter_map(|d| d.error.as_ref().map(|e| format!("A widget couldn't be drawn: {}", util::clip(e, 160))))
         .collect();
     Ok(DashboardView {
-        provider_label: if doc.provider == "claude" { "Claude".into() } else { "ChatGPT".into() },
+        provider_label: match doc.provider.as_str() {
+            "claude" => "Claude".into(),
+            "local" => ProviderKind::Local.label().into(),
+            "external" => ProviderKind::External.label().into(),
+            _ => "ChatGPT".into(),
+        },
         doc,
         data,
         elapsed_ms: started.elapsed().as_millis() as u64,

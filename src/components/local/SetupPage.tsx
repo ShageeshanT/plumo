@@ -46,8 +46,8 @@ export function SetupPage({ local, status, onUseAnother }: SetupPageProps) {
     <Page>
       <h1>Set up private AI</h1>
       <p className={styles.lede}>
-        Plumo can design your dashboards with a small AI model that runs on this computer. Your data never leaves
-        it, and it is free to use.
+        Plumo can design your dashboards with a small AI model that runs on this computer. Your data never
+        leaves it, and it is free to use.
       </p>
       {stopped}
       <dl className={styles.facts}>
@@ -85,7 +85,9 @@ export function SetupPage({ local, status, onUseAnother }: SetupPageProps) {
         </Button>
         <Button onClick={onUseAnother}>Use another AI</Button>
       </div>
-      <p className={styles.quiet}>Nothing is downloaded until you choose to. You can change this later in Settings.</p>
+      <p className={styles.quiet}>
+        Nothing is downloaded until you choose to. You can change this later in Settings.
+      </p>
     </Page>
   );
 }
@@ -95,8 +97,8 @@ function Installing({ local, status }: { local: LocalAi; status: LocalStatus }) 
     <Page>
       <h1>Setting up private AI</h1>
       <p className={styles.lede}>
-        You can open a folder and keep working while it downloads. If Plumo is closed before it finishes, you can
-        continue from where it stopped next time.
+        You can open a folder and keep working while it downloads. If Plumo is closed before it finishes, you
+        can continue from where it stopped next time.
       </p>
       <div className={styles.progress}>
         <InstallProgress local={local} modelName={status.model_name} />

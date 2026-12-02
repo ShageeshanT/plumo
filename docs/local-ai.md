@@ -42,9 +42,9 @@ With `-c 8192 --no-repack` it peaked at about 3.3 GB of RAM (default settings: 4
    - **Other AI on this computer**, with a **Detect** button that re-checks: ChatGPT through Codex
      (as today), Claude with an API key (as today), and any models found in Ollama or LM Studio.
    - A selector for which AI designs dashboards. Default and first choice: the private AI.
-7. Choosing an AI is a setting (`provider`). When the chosen one is not ready, Plumo falls back in
-   this order: private AI, ChatGPT, Claude, Ollama/LM Studio. With none ready, asking a question
-   explains how to set one up.
+7. Choosing an AI is a setting (`provider`); none chosen means the private AI. Plumo only ever
+   uses the chosen AI: when it is not ready, asking a question says so and what to do, and Plumo
+   never switches to another AI on its own, because the data is sensitive.
 
 ## Files and constants
 

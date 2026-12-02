@@ -53,15 +53,13 @@ export function ProviderChoice({ ctx, local }: { ctx: ConnectionContext; local: 
       disabled: !status.claude.has_key,
       patch: { provider: 'claude' },
     },
-    ...status.external.map(
-      (model): Choice => ({
-        value: externalValue(model),
-        label: model.label,
-        detail: `Runs on this computer, in ${SOURCE[model.kind]}`,
-        disabled: false,
-        patch: { provider: 'external', external: model },
-      }),
-    ),
+    ...status.external.map((model): Choice => ({
+      value: externalValue(model),
+      label: model.label,
+      detail: `Runs on this computer, in ${SOURCE[model.kind]}`,
+      disabled: false,
+      patch: { provider: 'external', external: model },
+    })),
   ];
   // A model chosen earlier that Ollama or LM Studio no longer serves stays visible, so the choice is explained.
   const saved = settings.external;

@@ -101,9 +101,16 @@ let cancelRequested = false;
 let failOnce = scenario === 'fail';
 const TICK = 150;
 
-function sendInstall(stage: LocalInstall['stage'], received: number, total: number, message: string | null = null) {
+function sendInstall(
+  stage: LocalInstall['stage'],
+  received: number,
+  total: number,
+  message: string | null = null,
+) {
   local.install = { stage, received: Math.round(received), total, message };
-  local.partial_bytes = Math.round((local.engine_installed ? 0 : partial.engine) + (local.model_installed ? 0 : partial.model));
+  local.partial_bytes = Math.round(
+    (local.engine_installed ? 0 : partial.engine) + (local.model_installed ? 0 : partial.model),
+  );
   emit('local-install', JSON.stringify(local.install));
 }
 
@@ -163,7 +170,10 @@ async function simulateInstall() {
   }
 }
 
-const connectionStatus = (): ConnectionStatus => ({ ...structuredClone(status), local: structuredClone(local) });
+const connectionStatus = (): ConnectionStatus => ({
+  ...structuredClone(status),
+  local: structuredClone(local),
+});
 const column = (name: string, dtype: string, unique: number | null = null): ColumnInfo => ({
   name,
   dtype,
@@ -228,18 +238,28 @@ const queryKey = (sql: string) => sql.trim().replace(/;$/, '').replace(/\s+/g, '
 const demoQueries = new Map<string, QueryResult>();
 
 function demoRows(table: string): CellValue[][] {
-  if (table === 'customers') return Array.from({ length: 1920 }, (_, i) => [
-    i + 1, ['Acme Studio', 'Northstar Co.', 'Bloom & Co.', 'Fieldwork', 'Goodform'][i % 5],
-    ['North', 'South', 'East', 'West'][i % 4], ['Consumer', 'Small business', 'Enterprise'][i % 3],
-  ]);
-  if (table === 'targets') return Array.from({ length: 48 }, (_, i) => [
-    month(Math.floor(i / 4)), ['North', 'South', 'East', 'West'][i % 4], monthlyTargets[Math.floor(i / 4)] / 4,
-  ]);
+  if (table === 'customers')
+    return Array.from({ length: 1920 }, (_, i) => [
+      i + 1,
+      ['Acme Studio', 'Northstar Co.', 'Bloom & Co.', 'Fieldwork', 'Goodform'][i % 5],
+      ['North', 'South', 'East', 'West'][i % 4],
+      ['Consumer', 'Small business', 'Enterprise'][i % 3],
+    ]);
+  if (table === 'targets')
+    return Array.from({ length: 48 }, (_, i) => [
+      month(Math.floor(i / 4)),
+      ['North', 'South', 'East', 'West'][i % 4],
+      monthlyTargets[Math.floor(i / 4)] / 4,
+    ]);
   return Array.from({ length: 12480 }, (_, i) => [
-    `2024-${String(i % 12 + 1).padStart(2, '0')}-${String(i % 28 + 1).padStart(2, '0')}`,
-    i % 1920 + 1, ['North', 'South', 'East', 'West'][i % 4],
+    `2024-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')}`,
+    (i % 1920) + 1,
+    ['North', 'South', 'East', 'West'][i % 4],
     ['Technology', 'Furniture', 'Office', 'Lifestyle'][i % 4],
-    ['Online', 'Retail', 'Wholesale'][i % 3], 45 + i % 240, i % 8 + 1, i % 13 + 8,
+    ['Online', 'Retail', 'Wholesale'][i % 3],
+    45 + (i % 240),
+    (i % 8) + 1,
+    (i % 13) + 8,
   ]);
 }
 
@@ -248,8 +268,11 @@ function demoQuery(sql: string): QueryResult {
   const key = queryKey(sql);
   const known = demoQueries.get(key);
   if (known) return structuredClone(known);
-  const match = /^select\s+(.+?)(?:\s+from\s+"?(orders|customers|targets)"?)?(?:\s+limit\s+(\d+))?$/i.exec(key);
-  if (!match || /;|--|\/\*/.test(key)) throw 'The demo supports simple SELECT queries over orders, customers and targets.';
+  const match = /^select\s+(.+?)(?:\s+from\s+"?(orders|customers|targets)"?)?(?:\s+limit\s+(\d+))?$/i.exec(
+    key,
+  );
+  if (!match || /;|--|\/\*/.test(key))
+    throw 'The demo supports simple SELECT queries over orders, customers and targets.';
   const table = demoFolder.tables.find((t) => t.name === match[2]);
   const source = table ? demoRows(table.name) : [[]];
   const fields = match[1] === '*' && table ? table.columns.map((c) => c.name) : match[1].split(/,\s*/);
@@ -265,18 +288,32 @@ function demoQuery(sql: string): QueryResult {
       aggregate = true;
       const index = table?.columns.findIndex((c) => c.name === aggregation[2].replace(/"/g, '')) ?? -1;
       if (aggregation[2] !== '*' && index < 0) throw `Unknown column: ${aggregation[2]}`;
-      if (aggregation[1] !== 'count' && table?.columns[index]?.dtype === 'VARCHAR') throw 'Choose a numeric column.';
+      if (aggregation[1] !== 'count' && table?.columns[index]?.dtype === 'VARCHAR')
+        throw 'Choose a numeric column.';
       const numbers = source.map((row) => Number(row[index] ?? 0));
       const sum = numbers.reduce((a, b) => a + b, 0);
-      const value = aggregation[1] === 'count' ? source.length : aggregation[1] === 'sum' ? sum
-        : aggregation[1] === 'avg' ? sum / source.length
-          : aggregation[1] === 'min' ? Math.min(...numbers) : Math.max(...numbers);
+      const value =
+        aggregation[1] === 'count'
+          ? source.length
+          : aggregation[1] === 'sum'
+            ? sum
+            : aggregation[1] === 'avg'
+              ? sum / source.length
+              : aggregation[1] === 'min'
+                ? Math.min(...numbers)
+                : Math.max(...numbers);
       types.push('number');
       return source.map(() => value);
     }
     const index = table?.columns.findIndex((c) => c.name === expression) ?? -1;
     if (index >= 0 && table) {
-      types.push(table.columns[index].dtype === 'DATE' ? 'date' : table.columns[index].dtype === 'VARCHAR' ? 'text' : 'number');
+      types.push(
+        table.columns[index].dtype === 'DATE'
+          ? 'date'
+          : table.columns[index].dtype === 'VARCHAR'
+            ? 'text'
+            : 'number',
+      );
       return source.map((row) => row[index]);
     }
     if (/^-?\d+(\.\d+)?$/.test(expression)) {
@@ -291,7 +328,12 @@ function demoQuery(sql: string): QueryResult {
   });
   const count = aggregate ? 1 : source.length;
   const limit = Math.min(Number(match[3] ?? 500), 500);
-  return { columns, types, rows: Array.from({ length: Math.min(count, limit) }, (_, i) => values.map((v) => v[i])), truncated: count > limit };
+  return {
+    columns,
+    types,
+    rows: Array.from({ length: Math.min(count, limit) }, (_, i) => values.map((v) => v[i])),
+    truncated: count > limit,
+  };
 }
 
 function checkDemoWidget(widget: Widget, result: QueryResult) {
@@ -300,8 +342,10 @@ function checkDemoWidget(widget: Widget, result: QueryResult) {
     if (index < 0) throw `Column "${name}" isn't in the query's output.`;
     return result.columns[index];
   };
-  if ((widget.type === 'kpi' || widget.type === 'hero') && !result.rows.length) throw 'The query returned no rows.';
-  if (!['kpi', 'hero', 'table'].includes(widget.type) && (!widget.x || !widget.y.length)) throw 'A chart needs x and y columns.';
+  if ((widget.type === 'kpi' || widget.type === 'hero') && !result.rows.length)
+    throw 'The query returned no rows.';
+  if (!['kpi', 'hero', 'table'].includes(widget.type) && (!widget.x || !widget.y.length))
+    throw 'A chart needs x and y columns.';
   if (widget.type === 'kpi' && !widget.y.length) widget.y = [result.columns[0]];
   for (const field of ['x', 'series', 'detail', 'compare', 'target'] as const) {
     if (widget[field]) widget[field] = fix(widget[field]);
@@ -309,20 +353,27 @@ function checkDemoWidget(widget: Widget, result: QueryResult) {
   widget.y = widget.y.map(fix);
   for (const [index, name] of widget.y.entries()) {
     const kind = result.types[result.columns.indexOf(name)];
-    if (kind !== 'number' && !(widget.type === 'kpi' && index === 0 && (kind === 'text' || kind === 'date'))) throw `Column "${name}" must be numeric.`;
+    if (kind !== 'number' && !(widget.type === 'kpi' && index === 0 && (kind === 'text' || kind === 'date')))
+      throw `Column "${name}" must be numeric.`;
   }
   for (const name of [widget.compare, widget.target]) {
-    if (name && result.types[result.columns.indexOf(name)] !== 'number') throw `Column "${name}" must be numeric.`;
+    if (name && result.types[result.columns.indexOf(name)] !== 'number')
+      throw `Column "${name}" must be numeric.`;
   }
-  if (['scatter', 'histogram'].includes(widget.type) && result.types[result.columns.indexOf(widget.x!)] !== 'number') {
+  if (
+    ['scatter', 'histogram'].includes(widget.type) &&
+    result.types[result.columns.indexOf(widget.x!)] !== 'number'
+  ) {
     throw `A ${widget.type} needs a numeric x column.`;
   }
   if (widget.type === 'heatmap' && !widget.series) throw 'A heatmap needs x, series and a numeric y column.';
-  if (['donut', 'breakdown', 'heatmap', 'histogram'].includes(widget.type) && result.rows.length < 2) throw 'This widget needs at least two rows.';
+  if (['donut', 'breakdown', 'heatmap', 'histogram'].includes(widget.type) && result.rows.length < 2)
+    throw 'This widget needs at least two rows.';
   if (widget.type === 'hero') {
     if (!widget.headline?.trim()) throw 'A hero needs a headline.';
     for (const field of ['headline', 'body'] as const) {
-      if (widget[field]) widget[field] = widget[field].replace(/\{([^}]+)\}/g, (_, name: string) => `{${fix(name)}}`);
+      if (widget[field])
+        widget[field] = widget[field].replace(/\{([^}]+)\}/g, (_, name: string) => `{${fix(name)}}`);
     }
   }
 }
@@ -337,10 +388,17 @@ function getSaved(id: unknown): DashboardView {
   return view;
 }
 function dashboardList(): DashboardMeta[] {
-  return [...saved.values()].map(({ doc }): DashboardMeta => ({
-    id: doc.id, title: doc.spec.title, question: doc.question, updated_ms: doc.updated_ms,
-    widgets: doc.spec.widgets.length, pinned: settings.pinned_dashboards.includes(doc.id), can_undo: doc.versions.length > 0,
-  })).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_ms - a.updated_ms);
+  return [...saved.values()]
+    .map(({ doc }): DashboardMeta => ({
+      id: doc.id,
+      title: doc.spec.title,
+      question: doc.question,
+      updated_ms: doc.updated_ms,
+      widgets: doc.spec.widgets.length,
+      pinned: settings.pinned_dashboards.includes(doc.id),
+      can_undo: doc.versions.length > 0,
+    }))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_ms - a.updated_ms);
 }
 /** A kpi's trend is a bonus: any failure, or a result that can't draw a line, gives null. */
 function demoTrend(widget: Widget): QueryResult | null {
@@ -355,8 +413,11 @@ function demoTrend(widget: Widget): QueryResult | null {
 }
 function refreshDemo(view: DashboardView) {
   view.data = view.doc.spec.widgets.map((widget) => {
-    try { return { id: widget.id, result: demoQuery(widget.sql), trend: demoTrend(widget), error: null }; }
-    catch (error) { return { id: widget.id, result: null, trend: null, error: String(error) }; }
+    try {
+      return { id: widget.id, result: demoQuery(widget.sql), trend: demoTrend(widget), error: null };
+    } catch (error) {
+      return { id: widget.id, result: null, trend: null, error: String(error) };
+    }
   });
   view.doc.updated_ms = Date.now();
   saved.set(view.doc.id, view);
@@ -374,8 +435,18 @@ const monthlyOrders = [780, 830, 850, 930, 1040, 1010, 1080, 1050, 1150, 1120, 1
 const monthlyAverage = [93.6, 95.8, 96.9, 96.9, 99.2, 99.9, 100.6, 99.3, 101, 100.7, 99.2, 111];
 /** Online and retail share of each month's revenue; wholesale is the rest. */
 const channelShares = [
-  [0.48, 0.37], [0.49, 0.37], [0.49, 0.36], [0.5, 0.36], [0.51, 0.35], [0.51, 0.35],
-  [0.52, 0.34], [0.52, 0.34], [0.53, 0.33], [0.53, 0.33], [0.54, 0.33], [0.55, 0.32],
+  [0.48, 0.37],
+  [0.49, 0.37],
+  [0.49, 0.36],
+  [0.5, 0.36],
+  [0.51, 0.35],
+  [0.51, 0.35],
+  [0.52, 0.34],
+  [0.52, 0.34],
+  [0.53, 0.33],
+  [0.53, 0.33],
+  [0.54, 0.33],
+  [0.55, 0.32],
 ];
 const channels = ['Online', 'Retail', 'Wholesale'];
 const month = (i: number) => `2024-${String(i + 1).padStart(2, '0')}-01`;
@@ -383,7 +454,11 @@ const byMonth = (values: number[]): CellValue[][] => values.map((value, i) => [m
 const channelRows: CellValue[][] = monthlyRevenue.flatMap((total, i) => {
   const online = Math.round(total * channelShares[i][0]);
   const retail = Math.round(total * channelShares[i][1]);
-  return [online, retail, total - online - retail].map((value, n): CellValue[] => [month(i), channels[n], value]);
+  return [online, retail, total - online - retail].map((value, n): CellValue[] => [
+    month(i),
+    channels[n],
+    value,
+  ]);
 });
 const regionRows: CellValue[][] = [
   ['North', 418260, 440000],
@@ -396,9 +471,15 @@ const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 function heatmapRows(): CellValue[][] {
   const hourWeight = [0.3, 0.55, 0.8, 1, 0.95, 0.8, 0.7, 0.75, 0.85, 0.8, 0.6, 0.4, 0.25];
   const dayWeight = [1, 1.05, 1.1, 1.15, 1.1, 0.8, 0.6];
-  const cells = weekdays.flatMap((day, d) => hourWeight.map((w, h) => ({ day, hour: h + 8, weight: w * dayWeight[d] })));
+  const cells = weekdays.flatMap((day, d) =>
+    hourWeight.map((w, h) => ({ day, hour: h + 8, weight: w * dayWeight[d] })),
+  );
   const total = cells.reduce((sum, cell) => sum + cell.weight, 0);
-  const rows = cells.map((cell): CellValue[] => [cell.hour, cell.day, Math.round((cell.weight / total) * 12480)]);
+  const rows = cells.map((cell): CellValue[] => [
+    cell.hour,
+    cell.day,
+    Math.round((cell.weight / total) * 12480),
+  ]);
   const peak = rows.reduce((best, row, i) => (Number(row[2]) > Number(rows[best][2]) ? i : best), 0);
   rows[peak][2] = Number(rows[peak][2]) + 12480 - rows.reduce((sum, row) => sum + Number(row[2]), 0);
   return rows;
@@ -412,7 +493,10 @@ const regionSql = `WITH actual AS (
 SELECT a.region, a.revenue, g.goal
 FROM actual a JOIN goals g USING (region)
 ORDER BY a.revenue DESC`;
-const monthly = (expression: string, name: string) => `SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month,
+const monthly = (
+  expression: string,
+  name: string,
+) => `SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month,
   ${expression} AS ${name}
 FROM orders GROUP BY 1 ORDER BY 1`;
 const planSql = `WITH actual AS (
@@ -423,9 +507,14 @@ const planSql = `WITH actual AS (
 )
 SELECT a.month, a.revenue, g.plan
 FROM actual a JOIN goals g USING (month) ORDER BY a.month`;
-const channelSql = (order: string) => `SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month, channel, SUM(revenue) AS revenue
+const channelSql = (
+  order: string,
+) => `SELECT CAST(DATE_TRUNC('month', order_date) AS DATE) AS month, channel, SUM(revenue) AS revenue
 FROM orders GROUP BY 1, 2 ORDER BY ${order}`;
-const yearOverYear = (measure: string, name: string) => `SELECT ${measure} FILTER (WHERE year(order_date) = 2024) AS ${name},
+const yearOverYear = (
+  measure: string,
+  name: string,
+) => `SELECT ${measure} FILTER (WHERE year(order_date) = 2024) AS ${name},
   ${measure} FILTER (WHERE year(order_date) = 2023) AS previous
 FROM orders`;
 
@@ -473,7 +562,12 @@ function demoDashboard(kind: DemoKind, id: string, question: string, ai: AiChoic
     demoQueries.set(queryKey(sql), structuredClone(result));
     let trendResult: QueryResult | null = null;
     if (trend) {
-      trendResult = { columns: ['month', columns[0]], types: ['date', 'number'], rows: trend.rows, truncated: false };
+      trendResult = {
+        columns: ['month', columns[0]],
+        types: ['date', 'number'],
+        rows: trend.rows,
+        truncated: false,
+      };
       demoQueries.set(queryKey(trend.sql), structuredClone(trendResult));
     }
     data.push({ id, result, trend: trendResult, error: null });
@@ -498,8 +592,7 @@ FROM months`,
       [[1248600, 1300000, 719500, '96%', '36%', 'May, July and September', 'January and December']],
       {
         headline: 'Revenue reached {revenue} in 2024, {attainment} of the {plan} plan.',
-        body:
-          'The second half brought in {second_half}, {half_growth} more than the first, and three months beat plan: {beat_months}. The widest gaps were in {gap_months}.',
+        body: 'The second half brought in {second_half}, {half_growth} more than the first, and three months beat plan: {beat_months}. The widest gaps were in {gap_months}.',
       },
     );
     add(
@@ -598,7 +691,13 @@ FROM orders GROUP BY product, category ORDER BY revenue DESC LIMIT 5`,
     const heatmap = heatmapRows();
     const peakCell = heatmap.reduce((best, row) => (Number(row[2]) > Number(best[2]) ? row : best));
     const dayNames: Record<string, string> = {
-      Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday',
+      Mon: 'Monday',
+      Tue: 'Tuesday',
+      Wed: 'Wednesday',
+      Thu: 'Thursday',
+      Fri: 'Friday',
+      Sat: 'Saturday',
+      Sun: 'Sunday',
     };
     const peakDay = dayNames[String(peakCell[1])];
     add(
@@ -621,8 +720,7 @@ FROM quarters`,
         format: 'integer',
         currency: null,
         headline: 'Orders reached {orders} in the fourth quarter, {change} {direction} on the third.',
-        body:
-          '{peak_day} at {peak_hour} is the busiest hour of the week, with {peak_orders} orders. The typical order is worth {median_order}.',
+        body: '{peak_day} at {peak_hour} is the busiest hour of the week, with {peak_orders} orders. The typical order is worth {median_order}.',
       },
     );
     add(
@@ -682,7 +780,14 @@ FROM orders GROUP BY 1, 2, isodow(order_date) ORDER BY isodow(order_date), 1`,
       ['hour', 'weekday', 'orders'],
       ['number', 'text', 'number'],
       heatmap,
-      { subtitle: 'Orders placed, 2024', series: 'weekday', y: ['orders'], format: 'integer', currency: null, size: 'lg' },
+      {
+        subtitle: 'Orders placed, 2024',
+        series: 'weekday',
+        y: ['orders'],
+        format: 'integer',
+        currency: null,
+        size: 'lg',
+      },
     );
     add(
       'most-active-customers',
@@ -712,7 +817,10 @@ ORDER BY orders DESC, customer LIMIT 5`,
 FROM orders GROUP BY 1 ORDER BY 1`,
       ['bin_start', 'orders'],
       ['number', 'number'],
-      [210, 780, 1320, 1910, 2150, 1830, 1500, 1120, 780, 520, 360].map((count, i): CellValue[] => [25 + i * 25, count]),
+      [210, 780, 1320, 1910, 2150, 1830, 1500, 1120, 780, 520, 360].map((count, i): CellValue[] => [
+        25 + i * 25,
+        count,
+      ]),
       { subtitle: 'Orders by value, bins of $25', format: 'integer', currency: null },
     );
     add(
@@ -819,7 +927,9 @@ FROM orders`,
       channelSql('2, 1'),
       ['month', 'channel', 'revenue'],
       ['date', 'text', 'number'],
-      [...channelRows].sort((a, b) => String(a[1]).localeCompare(String(b[1])) || String(a[0]).localeCompare(String(b[0]))),
+      [...channelRows].sort(
+        (a, b) => String(a[1]).localeCompare(String(b[1])) || String(a[0]).localeCompare(String(b[0])),
+      ),
       { subtitle: 'Monthly, 2024', series: 'channel', y: ['revenue'], size: 'full' },
     );
     add(
@@ -870,7 +980,8 @@ WHERE order_date >= DATE '2024-12-01' GROUP BY channel ORDER BY revenue DESC`,
     store: 'Store performance',
   };
   const summaries: Record<DemoKind, string> = {
-    revenue: 'Revenue for 2024 against plan, with the regional and channel mix and the best-selling products.',
+    revenue:
+      'Revenue for 2024 against plan, with the regional and channel mix and the best-selling products.',
     operations: 'Order activity through the week and the year, how large orders are and who orders most.',
     store: 'Revenue and plan by channel, category and region, with a closer look at December.',
   };
@@ -914,9 +1025,15 @@ WHERE order_date >= DATE '2024-12-01' GROUP BY channel ORDER BY revenue DESC`,
 const builtWith: AiChoice =
   scenario === 'ready' ? { kind: 'local', label: 'Private AI', external: null } : chatGpt;
 const saved = new Map<string, DashboardView>([
-  ['revenue-and-growth', demoDashboard('revenue', 'revenue-and-growth', 'Show revenue, growth and targets', builtWith)],
+  [
+    'revenue-and-growth',
+    demoDashboard('revenue', 'revenue-and-growth', 'Show revenue, growth and targets', builtWith),
+  ],
   ['operations', demoDashboard('operations', 'operations', 'Give me an operations overview', builtWith)],
-  ['store-performance', demoDashboard('store', 'store-performance', 'Show store performance in dark mode', builtWith)],
+  [
+    'store-performance',
+    demoDashboard('store', 'store-performance', 'Show store performance in dark mode', builtWith),
+  ],
 ]);
 
 function kindFor(question: string): DemoKind {
@@ -937,8 +1054,12 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
     case 'get_settings':
       return structuredClone(settings);
     case 'save_settings':
-      settings = { ...structuredClone(args.settings as Settings), last_folder: settings.last_folder,
-        recent_folders: settings.recent_folders, pinned_dashboards: settings.pinned_dashboards };
+      settings = {
+        ...structuredClone(args.settings as Settings),
+        last_folder: settings.last_folder,
+        recent_folders: settings.recent_folders,
+        pinned_dashboards: settings.pinned_dashboards,
+      };
       return structuredClone(settings);
     case 'connection_status':
       statusChecks += 1;
@@ -966,7 +1087,7 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
         install: null,
       });
       partial.engine = partial.model = 0;
-    local.partial_bytes = 0;
+      local.partial_bytes = 0;
       return structuredClone(local);
     case 'codex_sign_in':
       emit('codex-login-url', 'https://auth.openai.com');
@@ -993,7 +1114,10 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
       folder = structuredClone(demoFolder);
       folder.path = String(args.path ?? demoFolder.path);
       settings.last_folder = folder.path;
-      settings.recent_folders = [folder.path, ...settings.recent_folders.filter((p) => p !== folder!.path)].slice(0, 8);
+      settings.recent_folders = [
+        folder.path,
+        ...settings.recent_folders.filter((p) => p !== folder!.path),
+      ].slice(0, 8);
       return structuredClone(folder);
     case 'current_folder':
       return structuredClone(folder);
@@ -1018,11 +1142,19 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
       const table = folder.tables.find((t) => t.name === args.table);
       if (!table) throw "That table isn't in the open folder's catalog.";
       const limit = Math.max(0, Math.min(500, Number(args.limit ?? 100)));
-      return { table: table.name, rows: table.rows, columns: structuredClone(table.columns), result: {
-        columns: table.columns.map((c) => c.name),
-        types: table.columns.map((c) => c.dtype === 'DATE' ? 'date' : c.dtype === 'VARCHAR' ? 'text' : 'number'),
-        rows: demoRows(table.name).slice(0, limit), truncated: table.rows > limit,
-      } };
+      return {
+        table: table.name,
+        rows: table.rows,
+        columns: structuredClone(table.columns),
+        result: {
+          columns: table.columns.map((c) => c.name),
+          types: table.columns.map((c) =>
+            c.dtype === 'DATE' ? 'date' : c.dtype === 'VARCHAR' ? 'text' : 'number',
+          ),
+          rows: demoRows(table.name).slice(0, limit),
+          truncated: table.rows > limit,
+        },
+      };
     }
     case 'run_widget': {
       const view = structuredClone(getSaved(args.dashboardId));
@@ -1074,9 +1206,15 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
       return dashboardList();
     case 'save_text_file': {
       const path = String(args.path).replace(/\\/g, '/');
-      if (!/^(?:[a-z]:\/|\/)/i.test(path) || !/\.(csv|html|json)$/i.test(path)
-        || /(?:^|\/)\.\.(?:\/|$)|^(?:[a-z]:)?\/(?:windows|winnt|program files(?: \(x86\))?|programdata|recovery|system volume information|\$recycle\.bin|boot)(?:\/|$)/i.test(path)
-        || path.slice(2).includes(':')) throw 'Choose an absolute .csv, .html or .json path outside system folders.';
+      if (
+        !/^(?:[a-z]:\/|\/)/i.test(path) ||
+        !/\.(csv|html|json)$/i.test(path) ||
+        /(?:^|\/)\.\.(?:\/|$)|^(?:[a-z]:)?\/(?:windows|winnt|program files(?: \(x86\))?|programdata|recovery|system volume information|\$recycle\.bin|boot)(?:\/|$)/i.test(
+          path,
+        ) ||
+        path.slice(2).includes(':')
+      )
+        throw 'Choose an absolute .csv, .html or .json path outside system folders.';
       const blob = new Blob([String(args.contents)], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

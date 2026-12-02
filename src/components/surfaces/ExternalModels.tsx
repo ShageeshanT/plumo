@@ -17,7 +17,9 @@ export function ExternalModels({ ctx }: { ctx: ConnectionContext }) {
         {!status ? (
           <StatusLine ready={false}>Checking</StatusLine>
         ) : models.length > 0 ? (
-          <StatusLine ready>{models.length === 1 ? '1 model found' : `${models.length} models found`}</StatusLine>
+          <StatusLine ready>
+            {models.length === 1 ? '1 model found' : `${models.length} models found`}
+          </StatusLine>
         ) : (
           <StatusLine ready={false}>None found</StatusLine>
         )}

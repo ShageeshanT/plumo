@@ -24,7 +24,8 @@ export function LocalConnection({ ctx, local }: { ctx: ConnectionContext; local:
     );
 
   const install = local.install;
-  const stopped = !info.ready && !local.installing && (install?.stage === 'error' || install?.stage === 'cancelled');
+  const stopped =
+    !info.ready && !local.installing && (install?.stage === 'error' || install?.stage === 'cancelled');
   const warning = memoryWarning(info);
 
   return (
@@ -44,8 +45,8 @@ export function LocalConnection({ ctx, local }: { ctx: ConnectionContext; local:
 
       {info.ready ? (
         <p className={styles.text}>
-          Designs dashboards without your data leaving this computer. A new dashboard takes one to two minutes on a
-          typical laptop.
+          Designs dashboards without your data leaving this computer. A new dashboard takes one to two minutes
+          on a typical laptop.
         </p>
       ) : local.installing ? (
         <InstallLine local={local} modelName={info.model_name} />
@@ -63,8 +64,8 @@ export function LocalConnection({ ctx, local }: { ctx: ConnectionContext; local:
           </Note>
         ) : (
           <Note role="status">
-            Download cancelled{install.total > 0 ? ` at ${bytesOf(install.received, install.total)}` : ''}. Trying
-            again continues from where it stopped.
+            Download cancelled{install.total > 0 ? ` at ${bytesOf(install.received, install.total)}` : ''}.
+            Trying again continues from where it stopped.
           </Note>
         ))}
 
@@ -74,12 +75,7 @@ export function LocalConnection({ ctx, local }: { ctx: ConnectionContext; local:
 
       <div className={styles.actions}>
         {info.ready ? (
-          <Button
-            variant="danger"
-            size="sm"
-            disabled={!!busy}
-            onClick={() => setConfirm(true)}
-          >
+          <Button variant="danger" size="sm" disabled={!!busy} onClick={() => setConfirm(true)}>
             Remove
           </Button>
         ) : local.installing ? (

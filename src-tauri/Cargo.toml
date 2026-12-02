@@ -34,6 +34,17 @@ uuid = { version = "1.29.3", features = ["v4"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "native-tls", "http2", "system-proxy", "charset"] }
 keyring = "4.2.0"
 notify = "8"
+# Unpacks the private AI's engine zip. Same version and features calamine already uses.
+zip = { version = "9.1", default-features = false, features = ["deflate"] }
+
+# RAM, physical cores and finding a stale engine process. Already in the tree (tokio uses it).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_SystemInformation",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -43,6 +54,11 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# The private AI's 2.7 GB download is hashed as it arrives; unoptimised SHA-256
+# would be slower than the download in dev builds.
+[profile.dev.package.sha2]
+opt-level = 3
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

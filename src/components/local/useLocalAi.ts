@@ -176,5 +176,14 @@ export function useLocalAi({
     callbacks.current.onStatus(fresh);
   }
 
-  return { install: current, installing, cancelling, rate, fraction: installing ? fraction : null, start, cancel, remove };
+  return {
+    install: current,
+    installing,
+    cancelling,
+    rate,
+    fraction: installing ? fraction : null,
+    start,
+    cancel,
+    remove,
+  };
 }

@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::engine::{Engine, FolderInfo, TablePreview, MAX_RESULT_ROWS};
 use crate::generate::{self, DashboardView, SharedEngine};
-use crate::providers::{self, claude, codex, ConnectionStatus};
+use crate::local::{LocalAi, LocalInstall, LocalStatus};
+use crate::providers::{self, claude, codex, ConnectionStatus, ProviderKind};
 use crate::store::{DashboardMeta, Settings, Store};
 use crate::{spec, util, watch::FolderWatch};
 
@@ -21,6 +22,8 @@ pub struct AppState {
     /// One dashboard build at a time.
     building: tokio::sync::Mutex<()>,
     watcher: Mutex<Option<FolderWatch>>,
+    /// The private AI: its files, install and engine.
+    pub local: Arc<LocalAi>,
 }
 
 impl AppState {
@@ -37,6 +40,7 @@ impl AppState {
             work_root,
             building: tokio::sync::Mutex::new(()),
             watcher: Mutex::new(None),
+            local: Arc::new(LocalAi::new(&data_dir)),
         })
     }
 
@@ -79,8 +83,57 @@ pub async fn save_settings(state: State<'_, AppState>, settings: Settings) -> Re
 }
 
 #[tauri::command]
-pub async fn connection_status() -> Reply<ConnectionStatus> {
-    Ok(providers::status().await)
+pub async fn connection_status(state: State<'_, AppState>) -> Reply<ConnectionStatus> {
+    Ok(providers::status(&state.local).await)
+}
+
+#[tauri::command]
+pub async fn local_status(state: State<'_, AppState>) -> Reply<LocalStatus> {
+    Ok(state.local.status())
+}
+
+/// Starts downloading the private AI in the background; progress arrives as
+/// `local-install` events (a LocalInstall as JSON text).
+#[tauri::command]
+pub async fn install_local(app: AppHandle, state: State<'_, AppState>) -> Reply<()> {
+    let events = app.clone();
+    let emit = Arc::new(move |event: &LocalInstall| {
+        if let Ok(json) = serde_json::to_string(event) {
+            let _ = events.emit("local-install", json);
+        }
+    });
+    let on_done = Box::new(move |ok: bool| {
+        if !ok {
+            return;
+        }
+        // Installed: the first-run prompt is answered, and with no AI chosen yet, this is it.
+        let state = app.state::<AppState>();
+        if let Ok(mut settings) = state.settings.lock() {
+            let mut updated = settings.clone();
+            updated.local_prompt_dismissed = true;
+            if updated.provider.is_none() {
+                updated.provider = Some(ProviderKind::Local);
+            }
+            if state.store.save_settings(&updated).is_ok() {
+                *settings = updated;
+            }
+        }
+    });
+    state.local.start_install(emit, on_done);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_local_install(state: State<'_, AppState>) -> Reply<()> {
+    state.local.cancel_install();
+    Ok(())
+}
+
+/// Stops the engine and deletes the downloaded engine and model.
+#[tauri::command]
+pub async fn remove_local(state: State<'_, AppState>) -> Reply<LocalStatus> {
+    state.local.remove().await.map_err(err)?;
+    Ok(state.local.status())
 }
 
 #[tauri::command]
@@ -177,17 +230,19 @@ pub async fn generate_dashboard(
     };
 
     let _ = app.emit("gen-progress", "Checking your AI connection…");
-    let status = providers::status().await;
-    let provider = providers::pick(settings.provider, &status).map_err(err)?;
+    let status = providers::status(&state.local).await;
+    let choice = providers::pick(settings.provider, settings.external.as_ref(), &status).map_err(err)?;
 
     let view = generate::build(
         generate::Job {
             engine: &state.engine,
             settings: &settings,
-            provider,
+            provider: choice.kind,
             question: &question,
             base,
             work_root: &state.work_root,
+            external: choice.external,
+            local: Some(&state.local),
         },
         |message| {
             let _ = app.emit("gen-progress", message);
