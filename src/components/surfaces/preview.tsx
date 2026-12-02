@@ -42,6 +42,7 @@ const local = (ready: boolean, running = false, ram: [number, number] = [15.7, 9
   ram_total_gb: ram[0],
   ram_available_gb: ram[1],
   install: null,
+  found_model: null,
 });
 
 const ollama: ExternalModel = {

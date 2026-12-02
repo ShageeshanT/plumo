@@ -54,8 +54,10 @@ interface Commands {
    * Starts downloading and verifying the engine and model in the background and returns at once.
    * Progress arrives as `local-install` events whose payload is a LocalInstall as JSON text.
    * Ends with stage 'done', 'error' or 'cancelled'. Resumes a partial download.
+   * `modelPath`: a model file the user picked (checked in full, then linked or copied, never
+   * moved or changed); null uses LocalStatus.found_model if there is one, otherwise downloads.
    */
-  install_local: [undefined, null];
+  install_local: [{ modelPath: string | null }, null];
   cancel_local_install: [undefined, null];
   /** Deletes the downloaded engine and model (stops the engine first). */
   remove_local: [undefined, LocalStatus];
@@ -74,6 +76,17 @@ export async function chooseFolder() {
   return isTauri
     ? open({ directory: true, multiple: false, title: 'Choose a folder of data files' })
     : 'C:\\Users\\demo\\Documents\\Sales data';
+}
+/** A file picker for the private AI's model file (.gguf); null if cancelled. In the browser demo, a fake path. */
+export async function chooseModelFile(): Promise<string | null> {
+  if (!isTauri) return 'D:\\Models\\Qwen3.5-4B-Q4_K_M.gguf';
+  const picked = await open({
+    multiple: false,
+    directory: false,
+    title: 'Choose the model file',
+    filters: [{ name: 'Model file', extensions: ['gguf'] }],
+  });
+  return typeof picked === 'string' ? picked : null;
 }
 /** A save dialog; returns the chosen path, or null if cancelled. In the browser demo, a fake path. */
 export async function chooseSavePath(defaultName: string, extension: string): Promise<string | null> {

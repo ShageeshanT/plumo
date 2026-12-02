@@ -10,7 +10,13 @@
 //! ```
 //! A file counts as installed only when its marker holds the expected SHA-256,
 //! which is written after a full check, never because the file exists.
+//!
+//! The model can also come from a copy already on this computer (LM Studio's or
+//! Hugging Face's cache, or a file the user downloaded or picked): it is checked
+//! in full, then hard-linked into `local\models\` when it is on the same drive
+//! (no extra space, the user's file is untouched) or copied otherwise.
 
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -27,9 +33,14 @@ use crate::smallplan::Ask;
 use crate::util::{clip, hide_window};
 
 pub const MODEL_NAME: &str = "Qwen3.5-4B";
+/// The model and its quantisation, as an error message names it.
+const MODEL_LABEL: &str = "Qwen3.5-4B Q4_K_M";
 
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(120);
 const REPORT_EVERY: Duration = Duration::from_millis(250);
+/// Looking for a copy of the model on this computer stops after this long or this many entries.
+const SEARCH_TIME: Duration = Duration::from_secs(2);
+const SEARCH_ENTRIES: usize = 20_000;
 
 /// One file to download and check.
 #[derive(Debug, Clone)]
@@ -102,6 +113,34 @@ pub struct LocalStatus {
     pub ram_total_gb: f64,
     pub ram_available_gb: f64,
     pub install: Option<LocalInstall>,
+    /// A copy of the model found elsewhere on this computer (same name and size), which
+    /// an install uses instead of downloading it. Only looked for while the model isn't installed.
+    pub found_model: Option<String>,
+}
+
+/// How the model from a file on this computer was put into Plumo's folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    /// A hard link: the same file under a second name, no extra space.
+    Linked,
+    Copied,
+}
+
+/// One place to look for a copy of the model.
+#[derive(Debug, Clone)]
+pub enum SearchRoot {
+    /// A folder and how many levels of subfolders below it to enter (0 = only its own files).
+    Folder(PathBuf, usize),
+    /// A Hugging Face hub cache: only `models--*Qwen3.5-4B*GGUF*/snapshots/*/` inside it.
+    HfHub(PathBuf),
+}
+
+/// Where to look for a copy of the model, and what never to enter.
+#[derive(Debug, Clone, Default)]
+pub struct Search {
+    pub roots: Vec<SearchRoot>,
+    /// Folders never entered (Plumo's own data folder).
+    pub skip: Vec<PathBuf>,
 }
 
 /// Where to send requests to a running engine.
@@ -138,13 +177,20 @@ pub struct LocalAi {
     /// Held while the engine starts, so two requests don't start two engines.
     start_lock: tokio::sync::Mutex<()>,
     install: Mutex<InstallState>,
+    /// Where to look for a copy of the model; None looks nowhere.
+    search: Option<Search>,
+    /// The answer of the search, once made: Some(None) means nothing was found.
+    /// Kept for the app session; forgotten when the private AI is removed.
+    found: Mutex<Option<Option<PathBuf>>>,
+    /// How the last install from a file placed the model.
+    placed: Mutex<Option<Placement>>,
 }
 
 impl LocalAi {
     /// `data_dir` is the app's local data folder. Stops a llama-server left
     /// running from this folder by a crash, in the background.
     pub fn new(data_dir: &Path) -> LocalAi {
-        let local = LocalAi::with_targets(data_dir, Targets::default());
+        let local = LocalAi::with_targets(data_dir, Targets::default()).with_search(default_search(data_dir));
         let exe = local.server_exe();
         std::thread::spawn(move || {
             for pid in engine_processes(&exe) {
@@ -161,7 +207,16 @@ impl LocalAi {
             engine: Mutex::new(None),
             start_lock: tokio::sync::Mutex::new(()),
             install: Mutex::new(InstallState::default()),
+            search: None,
+            found: Mutex::new(None),
+            placed: Mutex::new(None),
         }
+    }
+
+    /// Looks for a copy of the model in these places (`new` uses `default_search`).
+    pub fn with_search(mut self, search: Search) -> LocalAi {
+        self.search = Some(search);
+        self
     }
 
     // ----- paths -----
@@ -206,16 +261,43 @@ impl LocalAi {
         self.engine.lock().map(|mut e| e.as_mut().is_some_and(Running::alive)).unwrap_or(false)
     }
 
+    /// A copy of the model elsewhere on this computer with the right name and size.
+    /// Searched for once (up to about 2 seconds) and then remembered; None when the
+    /// model is installed or there is nowhere to look.
+    pub fn found_model(&self) -> Option<PathBuf> {
+        let search = self.search.as_ref()?;
+        let Ok(mut cache) = self.found.lock() else { return None };
+        let target = &self.targets.model;
+        let found = cache
+            .get_or_insert_with(|| find_model_copy(search, &target.file, target.size, SEARCH_TIME, SEARCH_ENTRIES))
+            .clone()?;
+        // Cheap re-check: the file may have been moved or deleted since.
+        (file_len(&found) == target.size).then_some(found)
+    }
+
+    /// Forgets a found copy (it failed the check), so the next status offers the download.
+    fn forget_found(&self) {
+        if let Ok(mut cache) = self.found.lock() {
+            *cache = Some(None);
+        }
+    }
+
+    /// How the last install from a file placed the model, if one did in this session.
+    pub fn placed(&self) -> Option<Placement> {
+        self.placed.lock().ok().and_then(|p| *p)
+    }
+
     pub fn status(&self) -> LocalStatus {
         let engine_installed = self.engine_installed();
         let model_installed = self.model_installed();
+        let found = if model_installed { None } else { self.found_model() };
         let partial = |t: &Target, dest: PathBuf| file_len(&part_path(&dest)).min(t.size);
         let (mut download_bytes, mut partial_bytes) = (0, 0);
         if !engine_installed {
             download_bytes += self.targets.engine.size;
             partial_bytes += partial(&self.targets.engine, self.zip_path());
         }
-        if !model_installed {
+        if !model_installed && found.is_none() {
             download_bytes += self.targets.model.size;
             partial_bytes += partial(&self.targets.model, self.model_path());
         }
@@ -231,15 +313,19 @@ impl LocalAi {
             ram_total_gb: gb(total),
             ram_available_gb: gb(available),
             install: self.install.lock().ok().and_then(|s| s.last.clone()),
+            found_model: found.map(|p| p.to_string_lossy().into_owned()),
         }
     }
 
     // ----- install -----
 
     /// Starts the install in the background. Returns false if one is already running.
+    /// `model_file` is a model file the user picked; None uses a copy found on this
+    /// computer if there is one, or downloads the model.
     /// `emit` gets throttled progress and the final event; `on_done` gets whether it succeeded.
     pub fn start_install(
         self: &Arc<Self>,
+        model_file: Option<PathBuf>,
         emit: Arc<dyn Fn(&LocalInstall) + Send + Sync>,
         on_done: Box<dyn FnOnce(bool) + Send>,
     ) -> bool {
@@ -253,7 +339,7 @@ impl LocalAi {
         state.last = None;
         let me = self.clone();
         state.task = Some(tauri::async_runtime::spawn(async move {
-            let last = me.install(rx, &*emit).await;
+            let last = me.install_from(model_file, rx, &*emit).await;
             if let Ok(mut state) = me.install.lock() {
                 state.active = false;
                 state.cancel = None;
@@ -275,7 +361,18 @@ impl LocalAi {
 
     /// Downloads, checks and unpacks whatever is missing. Returns the final
     /// event (done, error or cancelled); `emit` gets progress (not the final event).
-    pub async fn install(&self, mut cancel: watch::Receiver<bool>, emit: &(dyn Fn(&LocalInstall) + Send + Sync)) -> LocalInstall {
+    pub async fn install(&self, cancel: watch::Receiver<bool>, emit: &(dyn Fn(&LocalInstall) + Send + Sync)) -> LocalInstall {
+        self.install_from(None, cancel, emit).await
+    }
+
+    /// `install`, taking the model from `model_file` (a file the user picked) or, when
+    /// that is None, from a copy found on this computer if there is one.
+    pub async fn install_from(
+        &self,
+        model_file: Option<PathBuf>,
+        mut cancel: watch::Receiver<bool>,
+        emit: &(dyn Fn(&LocalInstall) + Send + Sync),
+    ) -> LocalInstall {
         let record = |event: &LocalInstall| {
             if let Ok(mut state) = self.install.lock() {
                 state.last = Some(event.clone());
@@ -283,7 +380,7 @@ impl LocalAi {
             emit(event);
         };
         let mut reporter = Reporter { emit: &record, last: None, every: REPORT_EVERY, current: (0, 0) };
-        let outcome = self.install_inner(&mut cancel, &mut reporter).await;
+        let outcome = self.install_inner(model_file, &mut cancel, &mut reporter).await;
         let (received, total) = reporter.current;
         match outcome {
             Ok(()) => LocalInstall { stage: Stage::Done, received: 0, total: 0, message: None },
@@ -308,10 +405,32 @@ impl LocalAi {
 
     async fn install_inner(
         &self,
+        model_file: Option<PathBuf>,
         cancel: &mut watch::Receiver<bool>,
         reporter: &mut Reporter<'_>,
     ) -> Result<(), (Stop, PathBuf)> {
         let no_part = PathBuf::new();
+
+        // A model file on this computer goes first, so one that fails the check changes nothing.
+        if !self.model_installed() {
+            let picked = model_file.is_some();
+            if let Some(source) = model_file.or_else(|| self.found_model()) {
+                match self.install_model_file(&source, reporter, cancel).await {
+                    Ok(placement) => {
+                        if let Ok(mut placed) = self.placed.lock() {
+                            *placed = Some(placement);
+                        }
+                    }
+                    Err(stop) => {
+                        if !picked && matches!(stop, Stop::Problem(_)) {
+                            self.forget_found();
+                        }
+                        return Err((stop, no_part));
+                    }
+                }
+            }
+        }
+
         for dir in [self.root.clone(), self.engine_dir(), self.models_dir()] {
             std::fs::create_dir_all(&dir).map_err(|e| (Stop::Failed(io_reason(&e)), no_part.clone()))?;
         }
@@ -346,6 +465,70 @@ impl LocalAi {
         Ok(())
     }
 
+    /// Checks `source` in full (size, then SHA-256, with 'verifying' progress), then puts it
+    /// in `local\models\`: a hard link when the drive allows it, otherwise a copy (with 'model'
+    /// progress). The user's file is only read. A file that fails the check changes nothing.
+    async fn install_model_file(
+        &self,
+        source: &Path,
+        reporter: &mut Reporter<'_>,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Result<Placement, Stop> {
+        let target = &self.targets.model;
+        let wrong = |what: &str| {
+            Stop::Problem(format!(
+                "That file isn't {MODEL_LABEL}: its {what} doesn't match. Choose the file named {}, or download it instead.",
+                target.file
+            ))
+        };
+        let unreadable = |reason: String| {
+            Stop::Problem(format!("Plumo couldn't read that file ({reason}). Choose another, or download the model instead."))
+        };
+        let meta = std::fs::metadata(source).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => unreadable("it isn't there any more".into()),
+            kind => unreadable(kind.to_string()),
+        })?;
+        if !meta.is_file() || meta.len() != target.size {
+            return Err(wrong("size"));
+        }
+        let mut hasher = Sha256::new();
+        hash_file(source, target.size, &mut hasher, reporter, cancel).await.map_err(|stop| match stop {
+            Stop::Failed(_) => unreadable("it couldn't be read to the end".into()),
+            other => other,
+        })?;
+        if !hex::encode(hasher.finalize()).eq_ignore_ascii_case(&target.sha256) {
+            return Err(wrong("checksum"));
+        }
+        reporter.report(Stage::Verifying, target.size, target.size, true);
+
+        let failed = |e: std::io::Error| Stop::Failed(io_reason(&e));
+        std::fs::create_dir_all(self.models_dir()).map_err(failed)?;
+        let dest = self.model_path();
+        // A link to a symbolic link (Hugging Face's cache uses them) would break if it moved: link the real file.
+        let source = std::fs::canonicalize(source).unwrap_or_else(|_| source.to_path_buf());
+        let placement = if std::fs::canonicalize(&dest).ok().as_deref() == Some(source.as_path()) {
+            // The user picked Plumo's own copy.
+            Placement::Linked
+        } else {
+            // Only Plumo's own file (or link) is ever removed here, never the source.
+            match std::fs::remove_file(&dest) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(failed(e)),
+            }
+            if std::fs::hard_link(&source, &dest).is_ok() {
+                Placement::Linked
+            } else {
+                copy_verified(&source, &dest, target, reporter, cancel).await?;
+                Placement::Copied
+            }
+        };
+        // A model download left over from before is no longer needed.
+        let _ = std::fs::remove_file(part_path(&dest));
+        write_marker(&self.model_marker(), &target.sha256).map_err(failed)?;
+        Ok(placement)
+    }
+
     /// Stops the engine, cancels an install, and deletes everything downloaded.
     pub async fn remove(&self) -> Result<()> {
         self.cancel_install();
@@ -357,11 +540,21 @@ impl LocalAi {
         if let Ok(mut state) = self.install.lock() {
             state.last = None;
         }
-        match std::fs::remove_dir_all(&self.root) {
+        // A model that was linked from the user's own file loses only Plumo's name for it:
+        // the user's file is left as it was.
+        let removed = match std::fs::remove_dir_all(&self.root) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(anyhow!("Plumo couldn't delete the private AI's files: {e}")),
+        };
+        // Look again next time: the user's copy is still there, or may be gone.
+        if let Ok(mut found) = self.found.lock() {
+            *found = None;
         }
+        if let Ok(mut placed) = self.placed.lock() {
+            *placed = None;
+        }
+        removed
     }
 
     // ----- engine -----
@@ -646,6 +839,67 @@ async fn hash_file(
     Ok(())
 }
 
+/// Copies `source` (already checked) to `dest` through `<dest>.part`, hashing as it
+/// goes, with 'model' progress. Anything that stops it deletes the partial copy.
+async fn copy_verified(
+    source: &Path,
+    dest: &Path,
+    target: &Target,
+    reporter: &mut Reporter<'_>,
+    cancel: &mut watch::Receiver<bool>,
+) -> Result<(), Stop> {
+    let part = part_path(dest);
+    let copied = copy_hashing(source, &part, target, reporter, cancel).await;
+    if copied.is_err() {
+        let _ = std::fs::remove_file(&part);
+        return copied;
+    }
+    std::fs::rename(&part, dest).map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        Stop::Problem(format!("Plumo couldn't copy the model ({}).", io_reason(&e)))
+    })
+}
+
+async fn copy_hashing(
+    source: &Path,
+    part: &Path,
+    target: &Target,
+    reporter: &mut Reporter<'_>,
+    cancel: &mut watch::Receiver<bool>,
+) -> Result<(), Stop> {
+    let write_problem = |e: std::io::Error| Stop::Problem(format!("Plumo couldn't copy the model ({}).", io_reason(&e)));
+    let mut input = std::fs::File::open(source)
+        .map_err(|e| Stop::Problem(format!("Plumo couldn't read that file ({}).", e.kind())))?;
+    let mut output = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(part).map_err(write_problem)?);
+    let mut buf = vec![0u8; 4 << 20];
+    let mut hasher = Sha256::new();
+    let mut done = 0u64;
+    reporter.report(Stage::Model, 0, target.size, true);
+    while done < target.size {
+        if *cancel.borrow() {
+            return Err(Stop::Cancelled);
+        }
+        let want = ((target.size - done) as usize).min(buf.len());
+        let n = input
+            .read(&mut buf[..want])
+            .map_err(|e| Stop::Problem(format!("Plumo couldn't read that file ({}).", e.kind())))?;
+        if n == 0 {
+            break;
+        }
+        output.write_all(&buf[..n]).map_err(write_problem)?;
+        hasher.update(&buf[..n]);
+        done += n as u64;
+        reporter.report(Stage::Model, done, target.size, false);
+        tokio::task::yield_now().await;
+    }
+    output.flush().and_then(|()| output.get_ref().sync_all()).map_err(write_problem)?;
+    reporter.report(Stage::Model, done, target.size, true);
+    if done != target.size || !hex::encode(hasher.finalize()).eq_ignore_ascii_case(&target.sha256) {
+        return Err(Stop::Problem("The file changed while Plumo was copying it; please try again.".into()));
+    }
+    Ok(())
+}
+
 /// Downloads `target` into `part`, resuming what is already there, hashing as
 /// it goes. On success `part` holds exactly the expected bytes. A file that
 /// fails the check is deleted.
@@ -825,6 +1079,233 @@ fn extract_engine(zip: &Path, engine_dir: &Path) -> Result<(), String> {
         Err(e) => return Err(format!("Plumo couldn't replace the old engine ({e}); close Plumo and try again.")),
     }
     std::fs::rename(&staging, engine_dir).map_err(|e| format!("Plumo couldn't unpack the engine ({e})."))
+}
+
+// ----- finding a copy of the model -----
+
+/// Where people keep model files: LM Studio's folders, Hugging Face's cache, and the
+/// Downloads, Desktop and Documents folders (wherever Windows has them, e.g. in OneDrive).
+/// Plumo's own data folder is skipped.
+pub fn default_search(data_dir: &Path) -> Search {
+    let home = home_dir();
+    let mut roots = Vec::new();
+    if let Some(home) = &home {
+        roots.push(SearchRoot::Folder(home.join(".lmstudio").join("models"), 4));
+        roots.push(SearchRoot::Folder(home.join(".cache").join("lm-studio").join("models"), 4));
+    }
+    let mut hubs: Vec<PathBuf> = Vec::new();
+    if let Some(hub) = std::env::var_os("HF_HUB_CACHE") {
+        hubs.push(hub.into());
+    }
+    if let Some(hf_home) = std::env::var_os("HF_HOME") {
+        hubs.push(PathBuf::from(hf_home).join("hub"));
+    }
+    if let Some(home) = &home {
+        hubs.push(home.join(".cache").join("huggingface").join("hub"));
+    }
+    let mut seen = Vec::new();
+    for hub in hubs {
+        let key = normalize_path(&hub.to_string_lossy());
+        if !seen.contains(&key) {
+            seen.push(key);
+            roots.push(SearchRoot::HfHub(hub));
+        }
+    }
+    let mut folders = Vec::new();
+    for (folder, fallback) in user_folders() {
+        if let Some(dir) = folder.or_else(|| home.as_ref().map(|h| h.join(fallback))) {
+            let key = normalize_path(&dir.to_string_lossy());
+            if !folders.contains(&key) {
+                folders.push(key);
+                roots.push(SearchRoot::Folder(dir, 4));
+            }
+        }
+    }
+    Search { roots, skip: vec![data_dir.to_path_buf()] }
+}
+
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty())
+}
+
+/// The Downloads, Desktop and Documents folders as Windows reports them (they can be
+/// redirected), each with its usual name under the home folder as a fallback.
+fn user_folders() -> [(Option<PathBuf>, &'static str); 3] {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads};
+        [
+            (known_folder(&FOLDERID_Downloads), "Downloads"),
+            (known_folder(&FOLDERID_Desktop), "Desktop"),
+            (known_folder(&FOLDERID_Documents), "Documents"),
+        ]
+    }
+    #[cfg(not(windows))]
+    {
+        [(None, "Downloads"), (None, "Desktop"), (None, "Documents")]
+    }
+}
+
+#[cfg(windows)]
+fn known_folder(id: &windows_sys::core::GUID) -> Option<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::SHGetKnownFolderPath;
+    let mut raw: windows_sys::core::PWSTR = std::ptr::null_mut();
+    // SAFETY: the shell allocates the string; it is read up to its terminating zero and
+    // then freed with CoTaskMemFree, as the API requires (also when the call fails).
+    unsafe {
+        let hr = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut raw);
+        let path = if hr >= 0 && !raw.is_null() {
+            let mut len = 0;
+            while *raw.add(len) != 0 {
+                len += 1;
+            }
+            Some(PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(raw, len))))
+        } else {
+            None
+        };
+        CoTaskMemFree(raw as *const core::ffi::c_void);
+        path.filter(|p| !p.as_os_str().is_empty())
+    }
+}
+
+/// Stops a search after a while or a number of folder entries.
+struct Budget {
+    deadline: Instant,
+    left: usize,
+}
+
+impl Budget {
+    /// Counts one entry; false once the time or the entries are used up.
+    fn spend(&mut self) -> bool {
+        if self.left == 0 || Instant::now() >= self.deadline {
+            return false;
+        }
+        self.left -= 1;
+        true
+    }
+}
+
+/// Looks for a file called `name` (any case) of exactly `size` bytes in the search's
+/// places, shallow folders first across all of them, except that folders named like a
+/// home for models ("models", "llm-bench", "LM Studio", "gguf", ...) are looked in first.
+/// Only names and sizes are compared, never contents. Skips hidden folders, `node_modules`,
+/// `.git`, `AppData`, the search's skip list, links to folders, and files that are only in
+/// the cloud (OneDrive). Gives up after `time` or `entries` folder entries.
+pub fn find_model_copy(search: &Search, name: &str, size: u64, time: Duration, entries: usize) -> Option<PathBuf> {
+    let mut budget = Budget { deadline: Instant::now() + time, left: entries };
+    let skip: Vec<String> = search.skip.iter().map(|p| normalize_path(&p.to_string_lossy())).collect();
+    // (folder, its level below its root, how deep that root goes)
+    let mut queue: VecDeque<(PathBuf, usize, usize)> = VecDeque::new();
+    for root in &search.roots {
+        match root {
+            SearchRoot::Folder(dir, depth) => queue.push_back((dir.clone(), 0, *depth)),
+            SearchRoot::HfHub(hub) => {
+                for snapshot in hf_snapshots(hub, &mut budget) {
+                    queue.push_back((snapshot, 0, 1));
+                }
+            }
+        }
+    }
+    while let Some((dir, level, depth)) = queue.pop_front() {
+        if skip.contains(&normalize_path(&dir.to_string_lossy())) {
+            continue;
+        }
+        let Ok(listing) = std::fs::read_dir(&dir) else { continue };
+        for entry in listing.flatten() {
+            if !budget.spend() {
+                return None;
+            }
+            let Ok(kind) = entry.file_type() else { continue };
+            let file_name = entry.file_name();
+            let file_name = file_name.to_string_lossy();
+            if kind.is_dir() {
+                if level < depth && !skipped_folder(&file_name, &entry) {
+                    // A developer's Desktop can hold tens of thousands of entries at the
+                    // depth a model folder sits, more than the budget: likely folders go first.
+                    if likely_model_folder(&file_name) {
+                        queue.push_front((entry.path(), level + 1, depth));
+                    } else {
+                        queue.push_back((entry.path(), level + 1, depth));
+                    }
+                }
+            } else if file_name.eq_ignore_ascii_case(name) {
+                let path = entry.path();
+                // A symbolic link (Hugging Face's cache) is judged by the file it points to.
+                let meta = if kind.is_symlink() { std::fs::metadata(&path) } else { entry.metadata() };
+                if meta.is_ok_and(|m| m.is_file() && m.len() == size && !cloud_only(&m)) {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// `models--*Qwen3.5-4B*GGUF*/snapshots/*/` in a Hugging Face hub cache.
+fn hf_snapshots(hub: &Path, budget: &mut Budget) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let Ok(repos) = std::fs::read_dir(hub) else { return found };
+    for repo in repos.flatten() {
+        if !budget.spend() {
+            break;
+        }
+        let name = repo.file_name().to_string_lossy().to_lowercase();
+        let wanted = name.starts_with("models--") && name.contains(&MODEL_NAME.to_lowercase()) && name.contains("gguf");
+        if !wanted || !repo.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let Ok(snapshots) = std::fs::read_dir(repo.path().join("snapshots")) else { continue };
+        for snapshot in snapshots.flatten() {
+            if budget.spend() && snapshot.file_type().is_ok_and(|t| t.is_dir()) {
+                found.push(snapshot.path());
+            }
+        }
+    }
+    found
+}
+
+/// A folder name that suggests model files inside ("models", "llm-bench", "LM Studio", "gguf").
+fn likely_model_folder(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    ["model", "llm", "gguf", "lmstudio", "lm studio", "lm-studio", "huggingface", "hugging face", "qwen", "unsloth"]
+        .iter()
+        .any(|word| lower.contains(word))
+}
+
+fn skipped_folder(name: &str, entry: &std::fs::DirEntry) -> bool {
+    if name.starts_with('.') || name.eq_ignore_ascii_case("node_modules") || name.eq_ignore_ascii_case("AppData") {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+        if entry.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0) {
+            return true;
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = entry;
+    false
+}
+
+/// A OneDrive file that is only in the cloud: reading it would download it first.
+fn cloud_only(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_OFFLINE: u32 = 0x1000;
+        const FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x40000;
+        const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x400000;
+        meta.file_attributes() & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = meta;
+        false
+    }
 }
 
 // ----- the computer -----
@@ -1387,6 +1868,305 @@ mod tests {
         local.remove().await.unwrap();
         assert!(!dir.path().join("app").join("local").exists());
         assert!(!local.status().engine_installed);
+    }
+
+    // ----- a copy of the model already on this computer -----
+
+    const MODEL_FILE: &str = "Qwen3.5-4B-Q4_K_M.gguf";
+
+    fn link_or_copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        if std::fs::hard_link(from, to).is_err() {
+            std::fs::copy(from, to).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_search_finds_a_copy_by_name_and_size_only_where_it_should_look() {
+        let size = Targets::default().model.size;
+        let dir = tempfile::tempdir().unwrap();
+        // One file of the model's exact size, without writing 2.7 GB; the rest are links to it.
+        let original = dir.path().join("original.bin");
+        std::fs::File::create(&original).unwrap().set_len(size).unwrap();
+
+        let desktop = dir.path().join("Desktop");
+        let data_dir = desktop.join("plumo-data");
+        std::fs::create_dir_all(desktop.join("empty")).unwrap();
+        std::fs::write(desktop.join("notes.txt"), b"x").unwrap();
+        for skipped in [
+            desktop.join("node_modules").join("pkg").join(MODEL_FILE),
+            desktop.join(".hidden").join(MODEL_FILE),
+            desktop.join("AppData").join(MODEL_FILE),
+            data_dir.join("local").join("models").join(MODEL_FILE),
+            // Five folders down: deeper than the search goes.
+            desktop.join("a").join("b").join("c").join("d").join("e").join(MODEL_FILE),
+            // Right size, wrong name.
+            desktop.join("other").join("Qwen3.5-4B-Q8_0.gguf"),
+        ] {
+            link_or_copy(&original, &skipped);
+        }
+        // Right name, wrong size.
+        std::fs::create_dir_all(desktop.join("small")).unwrap();
+        std::fs::write(desktop.join("small").join(MODEL_FILE), b"not a model").unwrap();
+        let search = Search { roots: vec![SearchRoot::Folder(desktop.clone(), 4)], skip: vec![data_dir.clone()] };
+        let find = |s: &Search| find_model_copy(s, MODEL_FILE, size, SEARCH_TIME, SEARCH_ENTRIES);
+        assert_eq!(find(&search), None);
+
+        // Four folders down, the name in another case: found.
+        let good = desktop.join("a").join("b").join("llm-bench").join("models").join("qwen3.5-4b-q4_k_m.GGUF");
+        link_or_copy(&original, &good);
+        assert_eq!(find(&search), Some(good.clone()));
+        // Out of entries or time: gives up rather than keep looking.
+        assert_eq!(find_model_copy(&search, MODEL_FILE, size, SEARCH_TIME, 3), None);
+        assert_eq!(find_model_copy(&search, MODEL_FILE, size, Duration::ZERO, SEARCH_ENTRIES), None);
+        // A missing folder is simply skipped.
+        let with_missing = Search {
+            roots: vec![SearchRoot::Folder(dir.path().join("nowhere"), 4), SearchRoot::Folder(desktop.clone(), 4)],
+            skip: vec![data_dir],
+        };
+        assert_eq!(find(&with_missing), Some(good));
+
+        // Hugging Face's cache: only the Qwen3.5-4B GGUF repo's snapshots are looked in.
+        let hub = dir.path().join("hub");
+        link_or_copy(&original, &hub.join("models--someone--Llama-3B-GGUF").join("snapshots").join("abc").join(MODEL_FILE));
+        link_or_copy(&original, &hub.join("models--unsloth--Qwen3.5-4B-GGUF").join("blobs").join(MODEL_FILE));
+        let hf = Search { roots: vec![SearchRoot::HfHub(hub.clone())], skip: vec![] };
+        assert_eq!(find(&hf), None);
+        let snapshot = hub.join("models--unsloth--Qwen3.5-4B-GGUF").join("snapshots").join("0123abcd").join(MODEL_FILE);
+        link_or_copy(&original, &snapshot);
+        assert_eq!(find(&hf), Some(snapshot));
+
+        // A busy folder: 300 entries at the depth where shallow-first would look before the
+        // model folder. Folders named like a model's home are looked in first, so a budget of
+        // 100 entries still finds it.
+        let busy = dir.path().join("Busy");
+        for p in 0..10 {
+            let folder = busy.join(format!("p{p}"));
+            std::fs::create_dir_all(&folder).unwrap();
+            for f in 0..30 {
+                std::fs::write(folder.join(format!("{f}.txt")), b"").unwrap();
+            }
+        }
+        let model = busy.join("aproject").join("llm-bench").join("models").join(MODEL_FILE);
+        link_or_copy(&original, &model);
+        let busy_search = Search { roots: vec![SearchRoot::Folder(busy, 4)], skip: vec![] };
+        assert_eq!(find_model_copy(&busy_search, MODEL_FILE, size, SEARCH_TIME, 100), Some(model));
+    }
+
+    /// Test targets whose engine comes from a local server and whose model is `model_bytes`.
+    fn engine_server_and_targets(dir: &Path, model_bytes: &[u8]) -> (TestServer, Targets, usize) {
+        let zip_path = dir.join("src.zip");
+        make_zip(&zip_path, &[("llama-server.exe", b"exe"), ("ggml.dll", b"dll")]);
+        let zip_bytes = Arc::new(std::fs::read(&zip_path).unwrap());
+        let zb = zip_bytes.clone();
+        let server = serve(Arc::new(move |target: &str, _: &[String], _: &str| {
+            if target.ends_with("/engine.zip") {
+                (200, vec![], zb.to_vec())
+            } else {
+                (404, vec![], vec![])
+            }
+        }));
+        let mut targets = Targets {
+            engine: target_for(format!("{}/engine.zip", server.url), &zip_bytes),
+            model: target_for(format!("{}/model.gguf", server.url), model_bytes),
+        };
+        targets.engine.file = "engine.zip".into();
+        targets.model.file = "model.gguf".into();
+        (server, targets, zip_bytes.len())
+    }
+
+    #[tokio::test]
+    async fn a_model_file_that_fails_the_check_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = sample(200_000);
+        let (server, targets, _) = engine_server_and_targets(dir.path(), &model);
+        let mine = dir.path().join("mine");
+        std::fs::create_dir_all(&mine).unwrap();
+        let app = dir.path().join("app");
+        let local = LocalAi::with_targets(&app, targets)
+            .with_search(Search { roots: vec![SearchRoot::Folder(mine.clone(), 4)], skip: vec![] });
+
+        // Picked: the right size, the wrong bytes.
+        let wrong = mine.join("wrong.gguf");
+        let mut bytes = model.to_vec();
+        bytes[100_000] ^= 1;
+        std::fs::write(&wrong, &bytes).unwrap();
+        let (_tx, rx) = watch::channel(false);
+        let events = Mutex::new(Vec::new());
+        let end = local.install_from(Some(wrong.clone()), rx, &|e| events.lock().unwrap().push(e.clone())).await;
+        assert_eq!(end.stage, Stage::Error);
+        assert_eq!(
+            end.message.as_deref(),
+            Some("That file isn't Qwen3.5-4B Q4_K_M: its checksum doesn't match. Choose the file named model.gguf, or download it instead.")
+        );
+        assert!(events.lock().unwrap().iter().any(|e| e.stage == Stage::Verifying && e.total == 200_000));
+        assert!(!app.join("local").exists(), "nothing is created");
+        assert_eq!(std::fs::read(&wrong).unwrap(), bytes, "the user's file is untouched");
+        assert!(server.requests.lock().unwrap().is_empty(), "nothing is downloaded");
+
+        // Picked: the wrong size.
+        std::fs::write(mine.join("short.gguf"), &model[..1000]).unwrap();
+        let (_tx, rx) = watch::channel(false);
+        let end = local.install_from(Some(mine.join("short.gguf")), rx, &|_| {}).await;
+        assert!(end.message.unwrap().contains("its size doesn't match"));
+        assert!(!app.join("local").exists());
+
+        // Found by the search (right name and size) but damaged: it fails, and is then forgotten.
+        std::fs::write(mine.join("model.gguf"), &bytes).unwrap();
+        let status = local.status();
+        assert_eq!(status.found_model.as_deref(), Some(mine.join("model.gguf").to_string_lossy().as_ref()));
+        let engine_only = status.download_bytes;
+        let (_tx, rx) = watch::channel(false);
+        assert_eq!(local.install(rx, &|_| {}).await.stage, Stage::Error);
+        assert!(!app.join("local").exists());
+        let status = local.status();
+        assert_eq!(status.found_model, None);
+        assert_eq!(status.download_bytes, engine_only + 200_000);
+        assert_eq!(std::fs::read(mine.join("model.gguf")).unwrap(), bytes);
+    }
+
+    #[tokio::test]
+    async fn a_found_model_file_is_linked_and_removing_keeps_the_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = sample(300_000);
+        let (server, targets, zip_len) = engine_server_and_targets(dir.path(), &model);
+        let mine = dir.path().join("Downloads").join("models");
+        std::fs::create_dir_all(&mine).unwrap();
+        let original = mine.join("model.gguf");
+        std::fs::write(&original, &*model).unwrap();
+        let app = dir.path().join("app");
+        let local = LocalAi::with_targets(&app, targets)
+            .with_search(Search { roots: vec![SearchRoot::Folder(dir.path().join("Downloads"), 4)], skip: vec![app.clone()] });
+
+        let status = local.status();
+        assert_eq!(status.found_model.as_deref(), Some(original.to_string_lossy().as_ref()));
+        assert_eq!(status.download_bytes, zip_len as u64, "only the engine is downloaded");
+        let json = serde_json::to_value(&status).unwrap();
+        assert!(json["found_model"].is_string());
+
+        let (_tx, rx) = watch::channel(false);
+        let events = Mutex::new(Vec::new());
+        let done = local.install(rx, &|e| events.lock().unwrap().push(e.clone())).await;
+        assert_eq!(done.stage, Stage::Done, "{done:?}");
+        assert_eq!(local.placed(), Some(Placement::Linked));
+        let status = local.status();
+        assert!(status.ready && status.model_installed && status.found_model.is_none() && status.download_bytes == 0);
+        assert_eq!(std::fs::read(local.model_path()).unwrap(), *model);
+        let events = events.lock().unwrap().clone();
+        // The model file was checked first, then only the engine was downloaded.
+        let first = &events[0];
+        assert_eq!((first.stage, first.total), (Stage::Verifying, 300_000));
+        assert!(events.iter().any(|e| e.stage == Stage::Engine));
+        assert!(!events.iter().any(|e| e.stage == Stage::Model), "a link copies nothing");
+        let requests = server.requests.lock().unwrap().clone();
+        assert!(requests.iter().all(|r| r.0.ends_with("/engine.zip")), "{requests:?}");
+
+        // Removing deletes Plumo's link only.
+        local.remove().await.unwrap();
+        assert!(!app.join("local").exists());
+        assert_eq!(std::fs::read(&original).unwrap(), *model);
+        // ... and the copy is found again.
+        assert_eq!(local.status().found_model.as_deref(), Some(original.to_string_lossy().as_ref()));
+
+        // Picking Plumo's own copy of the model doesn't delete it.
+        let (_tx, rx) = watch::channel(false);
+        assert_eq!(local.install_from(Some(original.clone()), rx, &|_| {}).await.stage, Stage::Done);
+        std::fs::write(local.model_marker(), "00").unwrap();
+        let (_tx, rx) = watch::channel(false);
+        assert_eq!(local.install_from(Some(local.model_path()), rx, &|_| {}).await.stage, Stage::Done);
+        assert!(local.model_installed());
+        assert_eq!(std::fs::read(local.model_path()).unwrap(), *model);
+    }
+
+    #[tokio::test]
+    async fn a_copy_reports_model_progress_and_is_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = sample(9_000_000);
+        let source = dir.path().join("source.gguf");
+        std::fs::write(&source, &*data).unwrap();
+        let target = target_for(String::new(), &data);
+        let dest = dir.path().join("out").join("model.gguf");
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        let events = Mutex::new(Vec::new());
+        let emit = |e: &LocalInstall| events.lock().unwrap().push(e.clone());
+        let mut reporter = Reporter { emit: &emit, last: None, every: Duration::ZERO, current: (0, 0) };
+        let (_tx, mut rx) = watch::channel(false);
+        let r = copy_verified(&source, &dest, &target, &mut reporter, &mut rx).await;
+        assert_eq!(stop_text(&r), "ok");
+        assert_eq!(std::fs::read(&dest).unwrap(), *data);
+        assert!(!part_path(&dest).exists());
+        let events = events.lock().unwrap().clone();
+        assert!(events.iter().all(|e| e.stage == Stage::Model && e.total == 9_000_000));
+        assert_eq!(events.last().unwrap().received, 9_000_000);
+
+        // A different expected hash: the copy is deleted.
+        let mut bad = target.clone();
+        bad.sha256 = "00".repeat(32);
+        let dest2 = dir.path().join("out").join("other.gguf");
+        let mut reporter = Reporter { emit: &|_| {}, last: None, every: Duration::ZERO, current: (0, 0) };
+        let r = copy_verified(&source, &dest2, &bad, &mut reporter, &mut rx).await;
+        assert!(stop_text(&r).contains("changed"), "{}", stop_text(&r));
+        assert!(!dest2.exists() && !part_path(&dest2).exists());
+    }
+
+    /// The real search and install against a copy of the real model on this computer,
+    /// into a temporary folder (not the app's own). Downloads only the 26 MB engine.
+    /// `cargo test --lib real_reuse -- --ignored --nocapture`
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn real_reuse_of_a_model_on_this_computer() {
+        let dir = real_dir("reuse");
+        let local = LocalAi::with_targets(&dir, Targets::default()).with_search(default_search(&dir));
+        println!("search roots: {:#?}", default_search(&dir).roots);
+        let t = Instant::now();
+        let status = local.status();
+        println!("status (first, with the search) in {} ms: {}", t.elapsed().as_millis(), serde_json::to_string(&status).unwrap());
+        let found = PathBuf::from(status.found_model.clone().expect("a copy of the model should be found"));
+        let t = Instant::now();
+        let _ = local.status();
+        println!("status (cached) in {} ms", t.elapsed().as_millis());
+        let original_len = file_len(&found);
+
+        let started = Instant::now();
+        let stages = Mutex::new(Vec::<(Stage, f64)>::new());
+        let (_tx, rx) = watch::channel(false);
+        let done = local
+            .install(rx, &|e| {
+                let mut s = stages.lock().unwrap();
+                let at = started.elapsed().as_secs_f64();
+                match s.last_mut() {
+                    Some((stage, end)) if *stage == e.stage => *end = at,
+                    _ => s.push((e.stage, at)),
+                }
+            })
+            .await;
+        println!("install: {} after {:.1}s", serde_json::to_string(&done).unwrap(), started.elapsed().as_secs_f64());
+        let mut from = 0.0;
+        for (stage, end) in stages.lock().unwrap().iter() {
+            println!("  {stage:?}: until {end:.1}s ({:.1}s)", end - from);
+            from = *end;
+        }
+        assert_eq!(done.stage, Stage::Done);
+        println!("placed: {:?}", local.placed());
+        let status = local.status();
+        println!("status after: {}", serde_json::to_string(&status).unwrap());
+        assert!(status.model_installed && status.ready);
+
+        let link = local.model_path();
+        let before = (std::fs::metadata(&found).unwrap().modified().unwrap(), std::fs::metadata(&link).unwrap().modified().unwrap());
+        println!("original and Plumo's model share one modified time (a hard link): {}", before.0 == before.1);
+        if cfg!(windows) {
+            let names = std::process::Command::new("fsutil").args(["hardlink", "list"]).arg(&found).output();
+            if let Ok(out) = names {
+                println!("names of the original file (fsutil hardlink list):\n{}", String::from_utf8_lossy(&out.stdout).trim());
+            }
+        }
+        local.remove().await.unwrap();
+        assert!(!dir.join("local").exists() && !link.exists());
+        println!("after remove: {} exists = {}, {} bytes (was {original_len})", found.display(), found.exists(), file_len(&found));
+        assert_eq!(file_len(&found), original_len);
+        assert_eq!(std::fs::metadata(&found).unwrap().modified().unwrap(), before.0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

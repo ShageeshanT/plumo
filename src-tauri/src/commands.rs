@@ -87,15 +87,20 @@ pub async fn connection_status(state: State<'_, AppState>) -> Reply<ConnectionSt
     Ok(providers::status(&state.local).await)
 }
 
+/// While the model isn't installed, the first call looks for a copy of it on this
+/// computer (up to about 2 seconds); the answer is kept for the session.
 #[tauri::command]
 pub async fn local_status(state: State<'_, AppState>) -> Reply<LocalStatus> {
-    Ok(state.local.status())
+    let local = state.local.clone();
+    tokio::task::spawn_blocking(move || local.status()).await.map_err(|e| e.to_string())
 }
 
-/// Starts downloading the private AI in the background; progress arrives as
-/// `local-install` events (a LocalInstall as JSON text).
+/// Starts setting up the private AI in the background; progress arrives as
+/// `local-install` events (a LocalInstall as JSON text). `model_path` is a model file the
+/// user picked; null uses the copy in `LocalStatus.found_model` if there is one, or downloads it.
 #[tauri::command]
-pub async fn install_local(app: AppHandle, state: State<'_, AppState>) -> Reply<()> {
+pub async fn install_local(app: AppHandle, state: State<'_, AppState>, model_path: Option<String>) -> Reply<()> {
+    let model_file = model_path.filter(|p| !p.trim().is_empty()).map(PathBuf::from);
     let events = app.clone();
     let emit = Arc::new(move |event: &LocalInstall| {
         if let Ok(json) = serde_json::to_string(event) {
@@ -119,7 +124,7 @@ pub async fn install_local(app: AppHandle, state: State<'_, AppState>) -> Reply<
             }
         }
     });
-    state.local.start_install(emit, on_done);
+    state.local.start_install(model_file, emit, on_done);
     Ok(())
 }
 

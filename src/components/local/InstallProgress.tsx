@@ -39,7 +39,7 @@ function Bar({ value, label, thin }: { value: number | null; label: string; thin
 
 /** The download's stage, a bar for that stage, and its figures: for the setup page. */
 export function InstallProgress({ local, modelName }: { local: LocalAi; modelName: string }) {
-  const words = stageWords(local.install, modelName);
+  const words = stageWords(local.install, modelName, local.usingFile);
   const value = stageFraction(local.install);
   const figures = progressFigures(local);
   return (
@@ -59,7 +59,7 @@ export function InstallProgress({ local, modelName }: { local: LocalAi; modelNam
 
 /** One line and a thin bar: for the private AI's block in Settings. */
 export function InstallLine({ local, modelName }: { local: LocalAi; modelName: string }) {
-  const words = stageWords(local.install, modelName);
+  const words = stageWords(local.install, modelName, local.usingFile);
   const figures = progressFigures(local);
   return (
     <div className={styles.line}>

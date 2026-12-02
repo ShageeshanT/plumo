@@ -41,22 +41,42 @@ export function timeLeft(seconds: number): string {
   return rest === 0 ? `about ${h} left` : `about ${h} ${rest} ${rest === 1 ? 'minute' : 'minutes'} left`;
 }
 
-/** What the current stage is doing, in the words the brief uses. */
-export function stageWords(install: LocalInstall | null, modelName: string): string {
+/**
+ * What the current stage is doing, in the words the brief uses. `usingFile`: the model comes from
+ * a file on this computer, so 'verifying' is checking that file and 'model' is copying it.
+ */
+export function stageWords(install: LocalInstall | null, modelName: string, usingFile = false): string {
   switch (install?.stage) {
     case 'engine':
       return 'Downloading the engine';
     case 'model':
-      return `Downloading ${modelName}`;
+      return usingFile ? 'Copying the model' : `Downloading ${modelName}`;
     case 'verifying':
-      return 'Checking the files';
+      return usingFile ? 'Checking the model file' : 'Checking the files';
     case 'extracting':
       return 'Unpacking the engine';
     case 'done':
       return 'Private AI is ready';
     default:
-      return 'Starting the download';
+      return usingFile ? 'Checking the model file' : 'Starting the download';
   }
+}
+
+/**
+ * Where a found model file is, short enough for one line: its folder's last two parts,
+ * e.g. "…\llm-bench\models" for C:\Users\me\Desktop\llm-bench\models\Qwen3.5-4B-Q4_K_M.gguf.
+ */
+export function shortFolder(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  const folder = parts.slice(0, -1);
+  if (folder.length <= 2) return folder.join('\\') || path;
+  return `…\\${folder.slice(-2).join('\\')}`;
+}
+
+/** "Found Qwen3.5-4B on this computer (…\llm-bench\models)." or null when none was found. */
+export function foundLine(local: LocalStatus): string | null {
+  if (!local.found_model || local.model_installed) return null;
+  return `Found ${local.model_name} on this computer (${shortFolder(local.found_model)}).`;
 }
 
 /**

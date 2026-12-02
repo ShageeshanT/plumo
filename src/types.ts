@@ -19,10 +19,14 @@ export interface ExternalModel {
   label: string;
 }
 
-/** Progress of downloading the private AI (engine, then model). Sent as the `local-install` event. */
+/**
+ * Progress of setting up the private AI (engine, then model). Sent as the `local-install` event.
+ * When the model comes from a file on this computer it goes first: 'verifying' while the file is
+ * checked, then 'model' only if it has to be copied (a hard link needs no copy), then the engine.
+ */
 export interface LocalInstall {
   stage: 'engine' | 'model' | 'verifying' | 'extracting' | 'done' | 'error' | 'cancelled';
-  /** Bytes downloaded so far in this stage, and its total. */
+  /** Bytes downloaded (or checked, or copied) so far in this stage, and its total. */
   received: number;
   total: number;
   /** An error or cancellation message, in plain words. */
@@ -47,6 +51,13 @@ export interface LocalStatus {
   ram_available_gb: number;
   /** Set while an install is in progress or just ended. */
   install: LocalInstall | null;
+  /**
+   * The path of a copy of the model found elsewhere on this computer (same file name and size,
+   * e.g. in LM Studio's or Hugging Face's folders, or Downloads), or null. Only looked for while
+   * the model is not installed. When set, install_local uses it and download_bytes counts only
+   * the engine.
+   */
+  found_model: string | null;
 }
 
 export interface Settings {

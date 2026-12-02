@@ -182,6 +182,7 @@ mod tests {
                 ram_total_gb: 8.0,
                 ram_available_gb: 4.0,
                 install: None,
+                found_model: None,
             },
             codex: codex::CodexStatus { installed: true, signed_in: codex, version: None, detail: String::new() },
             claude: claude::ClaudeStatus { has_key: claude, key_source: None, claude_code_installed: false },

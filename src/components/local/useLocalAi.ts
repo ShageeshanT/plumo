@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { command, onEvent } from '../../api';
+import { chooseModelFile, command, onEvent } from '../../api';
 import type { LocalInstall, LocalStatus } from '../../types';
 
 /** How fast the download is going, worked out from the last few progress events. */
@@ -15,13 +15,22 @@ export interface LocalAi {
   install: LocalInstall | null;
   /** From the click on "Download and set up" until done, an error or a cancel. */
   installing: boolean;
+  /**
+   * This install takes the model from a file on this computer (found or picked) and is still on
+   * that part: checking the file, then copying it if it can't be linked. False once the engine's
+   * download starts, and after a reload mid-install (the source is not known then).
+   */
+  usingFile: boolean;
   /** Cancel was clicked and the backend has not confirmed it yet. */
   cancelling: boolean;
   /** Known once a stage has run for a second or more. */
   rate: InstallRate | null;
   /** The whole download done so far, 0 to 1, or null when its size is unknown. */
   fraction: number | null;
-  start: () => Promise<void>;
+  /** Starts the install; `modelPath` is a file the user picked, otherwise a found copy or the download. */
+  start: (modelPath?: string | null) => Promise<void>;
+  /** Opens a file picker for a model file and starts the install with it (nothing if cancelled). */
+  startFromFile: () => Promise<void>;
   cancel: () => Promise<void>;
   remove: () => Promise<void>;
 }
@@ -53,6 +62,8 @@ export function useLocalAi({
   const [cancelling, setCancelling] = useState(false);
   const [rate, setRate] = useState<InstallRate | null>(null);
   const [fraction, setFraction] = useState<number | null>(null);
+  const [usingFile, setUsingFile] = useState(false);
+  const fromFile = useRef(false);
   const samples = useRef<{ stage: string; points: Sample[] }>({ stage: '', points: [] });
   /** The download's size when it started (what local_status said was still to fetch). */
   const planned = useRef(0);
@@ -92,7 +103,8 @@ export function useLocalAi({
         setRate({ bytesPerSecond, secondsLeft: (next.total - next.received + after) / bytesPerSecond });
       }
       const whole = planned.current;
-      if (whole > 0) {
+      // Copying a model file is not part of the download that `planned` measures.
+      if (whole > 0 && !(fromFile.current && next.stage === 'model')) {
         const before = next.stage === 'model' ? Math.max(0, whole - next.total) : 0;
         setFraction(Math.min(1, (before + next.received) / whole));
       }
@@ -107,6 +119,10 @@ export function useLocalAi({
       }
       setInstall(next);
       setStarting(false);
+      if (next.stage === 'engine' || next.stage === 'extracting') {
+        fromFile.current = false;
+        setUsingFile(false);
+      }
       measure(next);
       if (!FINISHED.has(next.stage)) return;
       setCancelling(false);
@@ -141,20 +157,30 @@ export function useLocalAi({
   // Between the click and the first event, an earlier error or cancel is no longer news.
   const current = starting && latest && FINISHED.has(latest.stage) ? null : latest;
 
-  async function start() {
+  async function start(modelPath: string | null = null) {
     if (installing) return;
+    const file = modelPath ?? (status && !status.model_installed ? status.found_model : null);
+    fromFile.current = !!file;
+    setUsingFile(!!file);
     planned.current = status?.download_bytes ?? 0;
     samples.current = { stage: '', points: [] };
     setRate(null);
-    setFraction(planned.current > 0 ? 0 : null);
+    // While a model file is checked the download has not started: no percentage yet.
+    setFraction(planned.current > 0 && !file ? 0 : null);
     setInstall(null);
     setStarting(true);
     try {
-      await command('install_local');
+      await command('install_local', { modelPath });
     } catch (e) {
       setStarting(false);
       setInstall({ stage: 'error', received: 0, total: 0, message: String(e) });
     }
+  }
+
+  async function startFromFile() {
+    if (installing) return;
+    const path = await chooseModelFile();
+    if (path) await start(path);
   }
 
   async function cancel() {
@@ -179,10 +205,12 @@ export function useLocalAi({
   return {
     install: current,
     installing,
+    usingFile,
     cancelling,
     rate,
     fraction: installing ? fraction : null,
     start,
+    startFromFile,
     cancel,
     remove,
   };

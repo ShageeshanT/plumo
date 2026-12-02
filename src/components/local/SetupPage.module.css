@@ -49,6 +49,13 @@
   margin-top: 18px;
 }
 
+/* "Use a model file I already have": a text button, quieter than the two buttons above it. */
+.fromFile {
+  margin-top: 12px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
 .quiet {
   margin-top: 10px;
   font-size: var(--text-sm);

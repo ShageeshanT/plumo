@@ -60,6 +60,17 @@ local\models\Qwen3.5-4B-Q4_K_M.gguf
 | Engine zip | `https://github.com/ggml-org/llama.cpp/releases/download/b12927/llama-b12927-bin-win-cpu-x64.zip` | 25565576 | `b69818710c098cb5bc8ea523916e9ea655d7247c1bd16a37853af6f81d5e018d` |
 | Model | `https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf` | 2740937888 | `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4` |
 
+Reusing a copy already on the computer: while the model isn't installed, `local_status` looks once
+per session (about 2 s / 20,000 entries at most, names and sizes only, never hashing) for a file
+with the model's exact name and size in `~/.lmstudio/models`, `~/.cache/lm-studio/models`, the
+Hugging Face cache (`models--*Qwen3.5-4B*GGUF*/snapshots/*/`) and the Downloads, Desktop and
+Documents folders (from the Shell, so a OneDrive redirect is followed), skipping hidden folders,
+`node_modules`, `AppData`, Plumo's own folder and cloud-only OneDrive files. It reports it as
+`found_model`. Installing from it (or from a file picked with "Use a model file I already have")
+checks the size and SHA-256 first, so a wrong file changes nothing, then hard-links it into
+`local\models\` (same drive: instant, no extra space) or copies it, and downloads only the engine.
+Removing the private AI deletes Plumo's link or copy, never the user's file.
+
 Download rules: write to `<name>.part`, resume with an HTTP `Range` header, follow redirects,
 check the size and SHA-256 before renaming to the final name, and delete a file that fails the
 check. The engine zip is extracted after it verifies, and the zip is deleted. A file counts as

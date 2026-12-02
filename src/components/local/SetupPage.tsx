@@ -1,10 +1,10 @@
 import { IconDownload } from '@tabler/icons-react';
 import type { LocalStatus } from '../../types';
-import { Button, Note, toast } from '../../ui';
+import { Button, Note, TextButton, toast } from '../../ui';
 import { Page } from '../dashboard/Page';
 import { InstallProgress } from './InstallProgress';
 import type { LocalAi } from './useLocalAi';
-import { bytes, bytesOf, memoryLine, memoryWarning } from './units';
+import { bytes, bytesOf, foundLine, memoryLine, memoryWarning } from './units';
 import styles from './SetupPage.module.css';
 
 export interface SetupPageProps {
@@ -29,10 +29,18 @@ export function SetupPage({ local, status, onUseAnother }: SetupPageProps) {
       </Page>
     );
 
+  // A model file on this computer that failed its check, or whose check was cancelled: there is no
+  // download to continue.
+  const fileStopped = local.usingFile && (install?.stage === 'error' || install?.stage === 'cancelled');
   const stopped =
     install?.stage === 'error' ? (
       <Note tone="error" className={styles.note}>
-        {sentence(install.message) ?? 'The download stopped.'} Try again to continue from where it stopped.
+        {sentence(install.message) ?? 'The download stopped.'}
+        {fileStopped ? '' : ' Try again to continue from where it stopped.'}
+      </Note>
+    ) : fileStopped ? (
+      <Note className={styles.note} role="status">
+        Setup cancelled.
       </Note>
     ) : install?.stage === 'cancelled' ? (
       <Note className={styles.note} role="status">
@@ -41,6 +49,9 @@ export function SetupPage({ local, status, onUseAnother }: SetupPageProps) {
       </Note>
     ) : null;
   const warning = memoryWarning(status);
+  const found = foundLine(status);
+  const start = () => void local.start();
+  const startFromFile = () => void local.startFromFile().catch((e) => toast(String(e), { tone: 'error' }));
 
   return (
     <Page>
@@ -58,11 +69,15 @@ export function SetupPage({ local, status, onUseAnother }: SetupPageProps) {
         <div className={styles.fact}>
           <dt>Download</dt>
           <dd>
-            {status.download_bytes <= 0
-              ? 'Nothing left to download'
-              : status.partial_bytes > 0
-                ? `${bytes(status.download_bytes)}, once. ${bytes(status.partial_bytes)} is already downloaded.`
-                : `${bytes(status.download_bytes)}, once`}
+            {found
+              ? status.download_bytes <= 0
+                ? `${found} Nothing needs to be downloaded.`
+                : `${found} Only the ${bytes(status.download_bytes)} engine will be downloaded.`
+              : status.download_bytes <= 0
+                ? 'Nothing left to download'
+                : status.partial_bytes > 0
+                  ? `${bytes(status.download_bytes)}, once. ${bytes(status.partial_bytes)} is already downloaded.`
+                  : `${bytes(status.download_bytes)}, once`}
           </dd>
         </div>
         <div className={styles.fact}>
@@ -80,11 +95,26 @@ export function SetupPage({ local, status, onUseAnother }: SetupPageProps) {
         </Note>
       )}
       <div className={styles.actions}>
-        <Button variant="solid" icon={IconDownload} onClick={() => void local.start()}>
-          {stopped ? 'Try again' : status.partial_bytes > 0 ? 'Continue the download' : 'Download and set up'}
-        </Button>
+        {found ? (
+          <Button variant="solid" onClick={start}>
+            {stopped && !fileStopped ? 'Try again' : 'Set up'}
+          </Button>
+        ) : (
+          <Button variant="solid" icon={IconDownload} onClick={start}>
+            {stopped && !fileStopped
+              ? 'Try again'
+              : status.partial_bytes > 0
+                ? 'Continue the download'
+                : 'Download and set up'}
+          </Button>
+        )}
         <Button onClick={onUseAnother}>Use another AI</Button>
       </div>
+      {!found && (
+        <p className={styles.fromFile}>
+          <TextButton onClick={startFromFile}>Use a model file I already have</TextButton>
+        </p>
+      )}
       <p className={styles.quiet}>
         Nothing is downloaded until you choose to. You can change this later in Settings.
       </p>

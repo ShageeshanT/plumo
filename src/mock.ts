@@ -38,12 +38,19 @@ export function mockListen(name: string, handler: Handler) {
  * - none        the setup page was answered and no AI is ready
  * - low-memory  first launch on a 6 GB computer; low-free: 16 GB but only 2.4 GB free
  * - fail        first launch where the first download attempt breaks part way through the model
+ * - found       first launch where a copy of the model is already on this computer (found_model):
+ *               setting up checks it, links it and downloads only the engine
+ * A model file picked with "Use a model file I already have" (chooseModelFile's demo path, on D:)
+ * is checked and then copied, since it is on another drive.
  */
 const scenario = new URLSearchParams(window.location.search).get('ai') ?? '';
-const firstRun = ['', 'low-memory', 'low-free', 'fail'].includes(scenario);
+const firstRun = ['', 'low-memory', 'low-free', 'fail', 'found'].includes(scenario);
 
 const ENGINE_BYTES = 25_565_576;
 const MODEL_BYTES = 2_740_937_888;
+/** The copy of the model the `found` scenario finds. */
+const FOUND_MODEL =
+  scenario === 'found' ? 'C:\\Users\\demo\\Desktop\\llm-bench\\models\\Qwen3.5-4B-Q4_K_M.gguf' : null;
 /** Ollama and LM Studio models appear from the second check on, so Detect has something to find. */
 const ollamaModel: ExternalModel = {
   kind: 'ollama',
@@ -75,11 +82,12 @@ const local: LocalStatus = {
   ready: scenario === 'ready',
   running: false,
   model_name: 'Qwen3.5-4B',
-  download_bytes: scenario === 'ready' ? 0 : ENGINE_BYTES + MODEL_BYTES,
+  download_bytes: scenario === 'ready' ? 0 : FOUND_MODEL ? ENGINE_BYTES : ENGINE_BYTES + MODEL_BYTES,
   partial_bytes: 0,
   ram_total_gb: scenario === 'low-memory' ? 5.9 : 15.7,
   ram_available_gb: scenario === 'low-memory' ? 2.2 : scenario === 'low-free' ? 2.4 : 9.1,
   install: null,
+  found_model: FOUND_MODEL,
 };
 const codexReady = scenario === 'ready' || scenario === 'chatgpt';
 const status: Omit<ConnectionStatus, 'local'> = {
@@ -143,11 +151,37 @@ async function quickStage(stage: 'verifying' | 'extracting', total: number, ms: 
   }
 }
 
-/** About 8 seconds: the engine, checked and unpacked; then the model, checked; then done. */
-async function simulateInstall() {
+/** Reads through a model file on this computer (checking it, or copying it), stopping on cancel. */
+async function fileStage(stage: 'verifying' | 'model', ms: number): Promise<boolean> {
+  const steps = Math.max(1, Math.round(ms / TICK));
+  for (let i = 1; i <= steps; i++) {
+    if (cancelRequested) {
+      sendInstall('cancelled', (MODEL_BYTES * (i - 1)) / steps, MODEL_BYTES, 'The download was cancelled.');
+      return false;
+    }
+    sendInstall(stage, (MODEL_BYTES * i) / steps, MODEL_BYTES);
+    await delay(TICK);
+  }
+  return true;
+}
+
+/**
+ * About 8 seconds: the engine, checked and unpacked; then the model, checked; then done.
+ * With `modelFile` (found or picked), that file is checked first, copied when it is on another
+ * drive than Plumo's (otherwise linked, which takes no time), and only the engine is downloaded.
+ */
+async function simulateInstall(modelFile: string | null) {
   installing = true;
   cancelRequested = false;
   try {
+    if (modelFile && !local.model_installed) {
+      if (!(await fileStage('verifying', 1500))) return;
+      if (!/^c:/i.test(modelFile) && !(await fileStage('model', 1800))) return;
+      local.model_installed = true;
+      local.found_model = null;
+      partial.model = 0;
+      local.download_bytes = local.engine_installed ? 0 : ENGINE_BYTES;
+    }
     if (!local.engine_installed) {
       if (!(await downloadFile('engine', ENGINE_BYTES, 900))) return;
       await quickStage('verifying', ENGINE_BYTES, 300);
@@ -1071,7 +1105,7 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
     case 'install_local':
       if (installing) throw 'The private AI is already being set up.';
       if (local.ready) setTimeout(() => sendInstall('done', 0, 0));
-      else void simulateInstall();
+      else void simulateInstall((args.modelPath as string | null | undefined) ?? local.found_model);
       return null;
     case 'cancel_local_install':
       if (installing) cancelRequested = true;
@@ -1083,8 +1117,9 @@ export async function mockCommand(name: string, args: Record<string, unknown> = 
         model_installed: false,
         ready: false,
         running: false,
-        download_bytes: ENGINE_BYTES + MODEL_BYTES,
+        download_bytes: FOUND_MODEL ? ENGINE_BYTES : ENGINE_BYTES + MODEL_BYTES,
         install: null,
+        found_model: FOUND_MODEL,
       });
       partial.engine = partial.model = 0;
       local.partial_bytes = 0;

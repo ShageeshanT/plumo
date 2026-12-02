@@ -106,6 +106,8 @@
             $startMenu.IconLocation = "$exe,0"
             $startMenu.Save()
         }
+        # Windows may have cached a blank icon while the old program was being replaced.
+        try { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\ie4uinit.exe') -ArgumentList '-show' -Wait -WindowStyle Hidden } catch { }
         Say 'Added a shortcut to your desktop.'
 
         # 4. Start it. Plumo itself offers to set up its private AI on first launch.
