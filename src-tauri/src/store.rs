@@ -233,6 +233,7 @@ mod tests {
                 summary: "S".into(),
                 widgets: vec![],
                 followups: vec![],
+                plan: None,
             },
         };
         store.save_dashboard("f00d", &doc).unwrap();
