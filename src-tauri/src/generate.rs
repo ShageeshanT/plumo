@@ -336,6 +336,7 @@ mod tests {
             title: "T".into(),
             summary: "S".into(),
             followups: vec![],
+            plan: None,
             widgets: cases.iter().map(|(id, sql, _)| kpi(id, *sql)).collect(),
         };
 

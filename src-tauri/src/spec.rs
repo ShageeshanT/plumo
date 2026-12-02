@@ -17,6 +17,10 @@ pub struct DashboardSpec {
     pub widgets: Vec<Widget>,
     #[serde(default)]
     pub followups: Vec<String>,
+    /// The local planner's plan (see `smallplan`), kept so a follow-up can
+    /// change it. Not part of what a cloud model is asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -578,6 +582,7 @@ mod tests {
             title: "T".into(),
             summary: "S".into(),
             followups: vec![],
+            plan: None,
             widgets: vec![
                 widget(WidgetKind::Hero, None, &["value"]),
                 widget(WidgetKind::Hero, None, &["value"]),
@@ -609,6 +614,7 @@ mod tests {
             title: " ".into(),
             summary: "s".into(),
             followups: vec![],
+            plan: None,
             widgets: vec![widget(WidgetKind::Kpi, None, &["a"]), widget(WidgetKind::Kpi, None, &["a"])],
         };
         normalize(&mut spec);
@@ -749,6 +755,7 @@ mod tests {
             title: "T".into(),
             summary: "S".into(),
             followups: vec![],
+            plan: None,
             widgets: vec![kpi, blank, bar],
         };
         normalize(&mut spec);
