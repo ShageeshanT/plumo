@@ -611,6 +611,7 @@ impl LocalAi {
             .kill_on_drop(true);
         hide_window(&mut cmd);
         let child = cmd.spawn().context("Plumo couldn't start the private AI")?;
+        tie_to_plumo(&child);
         *self.engine.lock().map_err(|_| anyhow!("engine state unavailable"))? = Some(Running { child, port, key: key.clone() });
 
         match self.wait_healthy(port).await {
@@ -700,6 +701,44 @@ impl Reporter<'_> {
         }
     }
 }
+
+/// Puts the engine in a Windows job object that ends it when Plumo's own process ends, for any
+/// reason: closing normally, a crash, or "End task". The job's only handle is never closed, so
+/// Windows closes it with Plumo's process, and the job then ends everything inside it.
+#[cfg(windows)]
+pub fn tie_to_plumo(child: &tokio::process::Child) {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    static JOB: OnceLock<usize> = OnceLock::new();
+    let job = *JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return 0;
+        }
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        if SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const _, size) == 0 {
+            return 0;
+        }
+        job as usize
+    });
+    if job == 0 {
+        return; // Without a job, normal exit still stops the engine, and the next start cleans up.
+    }
+    if let Some(handle) = child.raw_handle() {
+        unsafe {
+            AssignProcessToJobObject(job as HANDLE, handle as HANDLE);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn tie_to_plumo(_child: &tokio::process::Child) {}
 
 pub fn part_path(dest: &Path) -> PathBuf {
     let mut name = dest.file_name().map(|n| n.to_os_string()).unwrap_or_default();
