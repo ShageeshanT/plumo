@@ -9,7 +9,7 @@ import type {
 import { AxisPointerComponent, GridComponent, TooltipComponent } from 'echarts/components';
 import type { GridComponentOption, TooltipComponentOption } from 'echarts/components';
 import { use, type ComposeOption } from 'echarts/core';
-import { SVGRenderer } from 'echarts/renderers';
+import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';
 
 use([
   CustomChart,
@@ -20,6 +20,7 @@ use([
   GridComponent,
   TooltipComponent,
   SVGRenderer,
+  CanvasRenderer,
 ]);
 
 export { init } from 'echarts/core';

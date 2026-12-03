@@ -1,4 +1,5 @@
 import { answeringAi, type AiChoice } from './ai';
+import type { ChartCopy } from './viz/copy';
 import type {
   CellValue,
   ColumnInfo,
@@ -1083,6 +1084,25 @@ function kindFor(question: string): DemoKind {
 }
 
 export async function mockCommand(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  if (name === 'copy_chart') {
+    const chart = args.chart as ChartCopy;
+    const write = async () => {
+      if (chart.png_base64 && navigator.clipboard?.write) {
+        const bytes = Uint8Array.from(atob(chart.png_base64), (c) => c.charCodeAt(0));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]);
+      } else if (navigator.clipboard?.writeText) {
+        const columns = chart.table?.columns ?? ['Category', ...chart.series.map((s) => s.name)];
+        const rows = chart.table?.rows ?? chart.categories.map((c, i) => [c, ...chart.series.map((s) => s.values[i])]);
+        await navigator.clipboard.writeText([columns, ...rows].map((r) => r.map((v) => v ?? '').join('\t')).join('\n'));
+      }
+    };
+    // A browser can hold the request open while it waits for focus or permission; don't wait long.
+    const giveUp = new Promise<void>((resolve) => setTimeout(resolve, 1500));
+    try {
+      await Promise.race([write(), giveUp]);
+    } catch { /* The browser demo works even when clipboard permission is unavailable. */ }
+    return null;
+  }
   await delay();
   switch (name) {
     case 'get_settings':

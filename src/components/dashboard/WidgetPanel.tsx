@@ -1,9 +1,11 @@
-import { memo, useId, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useId, useRef, useState, type CSSProperties } from 'react';
 import type { Widget, WidgetData, WidgetKind } from '../../types';
 import { BarList, Chart, Donut, Legend, chartLegend, variantsFor } from '../../viz';
 import { DataTable } from '../DataTable';
 import { ListWidget } from './ListWidget';
 import { WidgetMenu } from './WidgetMenu';
+import { CopyWidget } from './CopyWidget';
+import type { ChartImage } from '../../viz/Chart';
 import styles from './WidgetPanel.module.css';
 
 /** Chart heights: tall across the page, shorter beside another panel so a row lines up. */
@@ -35,6 +37,10 @@ export const WidgetPanel = memo(function WidgetPanel({
   span: number;
 }) {
   const titleId = useId();
+  const image = useRef<ChartImage | null>(null);
+  const onImageReady = useCallback((next: ChartImage | null) => {
+    image.current = next;
+  }, []);
   // The Line / Area / Columns switch is kept here, and forgotten when the widget's own kind changes.
   const [choice, setChoice] = useState<{ base: WidgetKind; kind: WidgetKind } | null>(null);
   const kind = choice?.base === widget.type ? choice.kind : widget.type;
@@ -58,6 +64,7 @@ export const WidgetPanel = memo(function WidgetPanel({
           </div>
         )}
         <div className={`${styles.actions} no-print`}>
+          <CopyWidget widget={widget} data={data} kind={kind} image={() => image.current} />
           <WidgetMenu
             widget={widget}
             data={data}
@@ -65,22 +72,49 @@ export const WidgetPanel = memo(function WidgetPanel({
             kind={kind}
             onKind={(next) => setChoice({ base: widget.type, kind: next })}
             full={(fullHeight) => (
-              <>
+              <FullWidget widget={widget} data={data} kind={kind} height={fullHeight}>
                 {legend.length > 0 && (
                   <div className={styles.fullLegend}>
                     <Legend entries={legend} />
                   </div>
                 )}
-                <WidgetBody widget={widget} data={data} kind={kind} height={fullHeight} full />
-              </>
+              </FullWidget>
             )}
           />
         </div>
       </header>
-      <WidgetBody widget={widget} data={data} kind={kind} height={height} />
+      <WidgetBody widget={widget} data={data} kind={kind} height={height} onImageReady={onImageReady} />
     </section>
   );
 });
+
+function FullWidget({
+  widget,
+  data,
+  kind,
+  height,
+  children,
+}: {
+  widget: Widget;
+  data?: WidgetData;
+  kind: WidgetKind;
+  height: number;
+  children: React.ReactNode;
+}) {
+  const image = useRef<ChartImage | null>(null);
+  const onImageReady = useCallback((next: ChartImage | null) => {
+    image.current = next;
+  }, []);
+  return (
+    <>
+      <div className={styles.fullActions}>
+        <CopyWidget widget={widget} data={data} kind={kind} image={() => image.current} />
+      </div>
+      {children}
+      <WidgetBody widget={widget} data={data} kind={kind} height={height} full onImageReady={onImageReady} />
+    </>
+  );
+}
 
 /** A widget drawn by its kind, or its query's error in --ink-3. */
 function WidgetBody({
@@ -89,12 +123,14 @@ function WidgetBody({
   kind,
   height,
   full = false,
+  onImageReady,
 }: {
   widget: Widget;
   data?: WidgetData;
   kind: WidgetKind;
   height: number;
   full?: boolean;
+  onImageReady?: (image: ChartImage | null) => void;
 }) {
   const result = data?.result;
   if (!result) {
@@ -109,7 +145,7 @@ function WidgetBody({
     case 'breakdown':
       return <BarList widget={widget} result={result} />;
     case 'donut':
-      return <Donut widget={widget} result={result} />;
+      return <Donut widget={widget} result={result} onImageReady={onImageReady} />;
     case 'list':
       return <ListWidget widget={widget} result={result} />;
     case 'table':
@@ -126,6 +162,8 @@ function WidgetBody({
         />
       );
     default:
-      return <Chart widget={widget} result={result} kind={kind} height={height} />;
+      return (
+        <Chart widget={widget} result={result} kind={kind} height={height} onImageReady={onImageReady} />
+      );
   }
 }

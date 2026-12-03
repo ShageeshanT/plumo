@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { mockCommand, mockListen } from './mock';
+import type { ChartCopy } from './viz/copy';
 import type {
   ClaudeStatus,
   CodexStatus,
@@ -17,6 +18,7 @@ import type {
 
 export const isTauri = '__TAURI_INTERNALS__' in window;
 interface Commands {
+  copy_chart: [{ chart: ChartCopy }, null];
   get_settings: [undefined, Settings];
   save_settings: [{ settings: Settings }, Settings];
   connection_status: [undefined, ConnectionStatus];

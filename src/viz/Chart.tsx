@@ -10,7 +10,7 @@ import { describe } from './meta';
 import { chartModel, type ChartModel, type DonutModel, type EmptyModel, type HeatmapModel } from './model';
 import { valueText } from './numbers';
 import { chartOption } from './option';
-import { SEQ_TOKENS, colorKey, readPalette } from './palette';
+import { SEQ_TOKENS, colorKey, readPalette, readLightPalette } from './palette';
 import './viz.css';
 
 export interface ChartProps {
@@ -20,20 +20,23 @@ export interface ChartProps {
   kind?: WidgetKind;
   /** Height of the drawing in pixels, not counting the 8px padding above and below. */
   height?: number;
+  onImageReady?: (image: ChartImage | null) => void;
 }
+
+export type ChartImage = () => Promise<string>;
 
 /**
  * A widget drawn as a chart: line, area, bar, stacked_bar, histogram, scatter, heatmap,
  * or a donut's ring. hbar and breakdown widgets are drawn as a BarList. When the data
  * cannot be drawn, a quiet line says why.
  */
-export function Chart({ widget, result, kind = widget.type, height = 240 }: ChartProps) {
+export function Chart({ widget, result, kind = widget.type, height = 240, onImageReady }: ChartProps) {
   if (kind === 'hbar' || kind === 'breakdown') return <BarList widget={widget} result={result} />;
   const model = chartModel(widget, result, kind);
   if (model.type === 'empty') return <EmptyChart reason={model.reason} />;
   return (
     <div className={styles.chart}>
-      <ChartCanvas model={model} height={height} drawKey={kind} />
+      <ChartCanvas model={model} height={height} drawKey={kind} onImageReady={onImageReady} />
     </div>
   );
 }
@@ -48,10 +51,12 @@ export function ChartCanvas({
   model,
   height,
   drawKey,
+  onImageReady,
 }: {
   model: Exclude<ChartModel, EmptyModel>;
   height: number;
   drawKey: string;
+  onImageReady?: (image: ChartImage | null) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const chart = useRef<EChartsType | null>(null);
@@ -91,6 +96,30 @@ export function ChartCanvas({
     const option = chartOption(model, { width, height, palette, animate, chart: () => chart.current });
     instance.setOption(option, { notMerge: true });
   }, [model, palette, width, height, fontsReady, drawKey]);
+
+  useEffect(() => {
+    if (!onImageReady || width <= 0 || !fontsReady) return;
+    onImageReady(async () => {
+      await document.fonts.ready;
+      // The visible chart uses SVG. A canvas instance gives ECharts' native 2x PNG export.
+      const canvas = init(document.createElement('div'), null, { renderer: 'canvas', width, height });
+      try {
+        canvas.setOption(
+          chartOption(model, {
+            width,
+            height,
+            palette: readLightPalette(),
+            animate: false,
+            chart: () => canvas,
+          }),
+        );
+        return canvas.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' });
+      } finally {
+        canvas.dispose();
+      }
+    });
+    return () => onImageReady(null);
+  }, [model, width, height, fontsReady, onImageReady]);
 
   return (
     <div className={styles.canvas} role="img" aria-label={describe(model)}>

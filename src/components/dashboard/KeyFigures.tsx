@@ -4,6 +4,7 @@ import type { QueryResult, Widget, WidgetData } from '../../types';
 import { Tooltip } from '../../ui';
 import { Meter, Sparkline } from '../../viz';
 import { WidgetMenu } from './WidgetMenu';
+import { CopyWidget } from './CopyWidget';
 import { columnIndex, numberOf } from './widget';
 import styles from './KeyFigures.module.css';
 
@@ -155,8 +156,14 @@ function useRoomBeside(drawn: boolean) {
 function Figure({ widget, data }: { widget: Widget; data?: WidgetData }) {
   const result = data?.result;
   const { lineRef, valueRef, room } = useRoomBeside(!!result);
+  const reading = result ? read(widget, result, data?.trend ?? null) : null;
   const menu = (
     <div className={`${styles.menu} no-print`}>
+      <CopyWidget
+        widget={widget}
+        data={data}
+        figure={typeof reading?.value === 'string' ? reading.value : undefined}
+      />
       <WidgetMenu widget={widget} data={data} />
     </div>
   );
@@ -179,7 +186,7 @@ function Figure({ widget, data }: { widget: Widget; data?: WidgetData }) {
     );
   }
 
-  const reading = read(widget, result, data?.trend ?? null);
+  if (!reading) return null;
   return (
     <div className={styles.cell}>
       <div className={styles.name}>{widget.title}</div>

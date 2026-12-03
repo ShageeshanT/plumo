@@ -1,6 +1,7 @@
 // Colours for code that cannot read CSS variables (ECharts). Everything comes from
 // src/styles/tokens.css through token(); the palette is re-read when the theme changes.
 import { token } from '../ui/theme';
+import tokenCss from '../styles/tokens.css?inline';
 
 export const SERIES_TOKENS = [
   '--series-1',
@@ -47,19 +48,30 @@ export interface Palette {
   mark: (name: VizColor) => string;
 }
 
-export function readPalette(): Palette {
-  const marks = new Map(MARK_TOKENS.map((name) => [name, token(name)]));
+export function readPalette(read = token): Palette {
+  const marks = new Map(MARK_TOKENS.map((name) => [name, read(name)]));
   return {
-    font: token('--font') || 'Inter, system-ui, sans-serif',
-    bg: token('--bg'),
-    ink: token('--ink'),
-    ink2: token('--ink-2'),
-    ink3: token('--ink-3'),
-    grid: token('--grid'),
-    axis: token('--axis'),
-    fill: token('--fill'),
+    font: read('--font') || 'Inter, system-ui, sans-serif',
+    bg: read('--bg'),
+    ink: read('--ink'),
+    ink2: read('--ink-2'),
+    ink3: read('--ink-3'),
+    grid: read('--grid'),
+    axis: read('--axis'),
+    fill: read('--fill'),
     mark: (name) => marks.get(name) ?? '',
   };
+}
+
+/** Read the base light tokens without changing the app's theme or painting a flash. */
+export function readLightPalette(): Palette {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(tokenCss);
+  const root = Array.from(sheet.cssRules).find(
+    (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule && rule.selectorText === ':root',
+  );
+  if (!root) throw new Error('The light chart palette is unavailable.');
+  return readPalette((name) => root.style.getPropertyValue(name).trim());
 }
 
 /** Series slot i (0-based) in token order; never cycled. */

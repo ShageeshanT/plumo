@@ -1,6 +1,7 @@
 //! Plumo: point it at a folder of spreadsheets, ask a question, get a dashboard.
 
 mod commands;
+mod clipboard;
 mod engine;
 mod excel;
 mod generate;
@@ -27,6 +28,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_settings,
+            commands::copy_chart,
             commands::save_settings,
             commands::connection_status,
             commands::codex_sign_in,

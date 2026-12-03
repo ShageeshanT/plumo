@@ -58,6 +58,11 @@
   margin-bottom: 4px;
 }
 
+.fullActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* The table runs edge to edge 8px under the header; its last row meets the panel's rounded corners. */
 .table {
   margin-top: 8px;

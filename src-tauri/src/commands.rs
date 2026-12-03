@@ -13,6 +13,12 @@ use crate::providers::{self, claude, codex, ConnectionStatus, ProviderKind};
 use crate::store::{DashboardMeta, Settings, Store};
 use crate::{spec, util, watch::FolderWatch};
 
+#[tauri::command]
+pub async fn copy_chart(chart: crate::clipboard::ChartCopy) -> Reply<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::clipboard::copy(&chart).map_err(err))
+        .await.map_err(|e| e.to_string())?
+}
+
 pub struct AppState {
     engine: SharedEngine,
     store: Store,

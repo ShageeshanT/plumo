@@ -41,6 +41,8 @@ or subscription is needed.
   shortcuts: Ctrl+N new, Ctrl+R refresh, Ctrl+Z undo, Ctrl+P print to PDF.
 - **Table preview** of every loaded table: columns, types, ranges and the first rows.
 - **Watch folder.** Plumo notices when files change and offers to refresh.
+- **Copy any chart into PowerPoint, Word or Excel** with the copy button: it pastes as a real,
+  editable Office chart with its data ("Edit Data" works), not a picture. Tables paste as tables.
 - **Export** to PDF or a standalone HTML file.
 - **Light and dark mode**, following Windows or set in Settings.
 
