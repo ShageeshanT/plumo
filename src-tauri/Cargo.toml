@@ -36,6 +36,9 @@ keyring = "4.2.0"
 notify = "8"
 # Unpacks the private AI's engine zip. Same version and features calamine already uses.
 zip = { version = "9.1", default-features = false, features = ["deflate"] }
+# Copy chart: the Excel workbook embedded in a native Office chart, so "Edit Data" works.
+rust_xlsxwriter = "0.105.0"
+base64 = "0.22"
 
 # RAM, physical cores, finding a stale engine process, and the user's Desktop, Documents and
 # Downloads folders (which can be redirected, e.g. to OneDrive). Already in the tree (tokio uses it).
@@ -47,6 +50,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_System_Com",
     "Win32_UI_Shell",
+    # Copy chart: putting Office chart, image, HTML and text formats on the clipboard.
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
 ] }
 
 

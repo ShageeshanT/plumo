@@ -1,0 +1,14 @@
+﻿Preferred DropEffect
+InShellDragLoop
+Object Descriptor
+PowerPoint 12.0 Internal Theme
+PowerPoint 12.0 Internal Color Scheme
+PowerPoint 12.0 Internal Shapes
+Art::GVML ClipFormat
+image/svg+xml
+PNG
+JFIF
+GIF
+Bitmap
+EnhancedMetafile
+MetaFilePict
